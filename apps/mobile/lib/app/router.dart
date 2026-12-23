@@ -7,6 +7,9 @@ import '../features/employer/applicants_screen.dart';
 import '../features/employer/my_jobs_screen.dart';
 import '../features/employer/post_job_screen.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/profile/profile_edit_screen.dart';
+import '../features/profile/account_info_screen.dart';
+import '../features/profile/settings_screen.dart';
 import '../features/worker/job_detail_screen.dart';
 import '../features/worker/job_list_screen.dart';
 import '../features/worker/my_applications_screen.dart';
@@ -26,5 +29,8 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/my-jobs', builder: (context, state) => const MyJobsScreen()),
     GoRoute(path: '/my-jobs/:id/applicants', builder: (context, state) => ApplicantsScreen(jobId: state.pathParameters['id'] ?? '')),
     GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),
+    GoRoute(path: '/profile/edit', builder: (context, state) => const ProfileEditScreen()),
+    GoRoute(path: '/account', builder: (context, state) => const AccountInfoScreen()),
+    GoRoute(path: '/settings', builder: (context, state) => const SettingsScreen()),
   ],
 );
