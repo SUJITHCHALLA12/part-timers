@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><title>Part-Timers</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1a1d23;--muted:#667085;--line:#e3e6eb;--brand:#1f7a5a;--bt:#fff;--soft:#e4f3ec;--warn:#b42318}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1d2128;--text:#eceff4;--muted:#98a2b3;--line:#2d333c;--brand:#3fb68b;--bt:#08241a;--soft:#1b3a2e;--warn:#f97066;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:16px}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:20px;margin:0}h1 span{color:var(--brand)}h2{font-size:18px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
+textarea{min-height:80px}button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:9px 14px}
+button.p{background:var(--brand);color:var(--bt);border-color:var(--brand);font-weight:600}button.w{width:100%;margin-top:14px;padding:12px}button.d{color:var(--warn)}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}.tabs button{white-space:nowrap;border-radius:99px}.tabs .on{background:var(--brand);color:var(--bt);border-color:var(--brand)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grow{flex:1;min-width:140px}
+.tag{display:inline-block;font-size:12px;background:var(--soft);color:var(--brand);padding:2px 9px;border-radius:99px;margin-right:4px}
+.pay{font-weight:700;color:var(--brand)}.muted{color:var(--muted);font-size:14px}.job h3{margin:0 0 4px;font-size:17px}
+.app{border-top:1px solid var(--line);padding:8px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.empty{text-align:center;color:var(--muted);padding:24px}.note{font-size:13px;background:var(--soft);padding:8px 10px;border-radius:10px;margin-top:10px}
+.err{color:var(--warn)}a{color:var(--brand)}
+</style></head><body><div class="wrap">
+<header><h1>Part<span>-Timers</span></h1><div id="who" class="row"></div></header><div id="app"></div></div>
+<script>
+const CATS=["Delivery","Cleaning","Cooking / Kitchen","Shop helper","Tutoring","Farm work","Construction helper","Event help","Driving","Other"];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let token=localStorage.getItem("wc_token"),me=null,tab="find",data={jobs:[],mine:[],applied:[]},filter={q:"",cat:""},step="phone",phone="",msg="",devOtp="";
+
+async function api(path,method="GET",body){
+  const r=await fetch("/api"+path,{method,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&token){logout();}
+  if(!r.ok)throw new Error(j.error||"Something went wrong");
+  return j;
+}
+function logout(){token=null;me=null;localStorage.removeItem("wc_token");render()}
+async function refresh(){
+  if(!token||!me?.name)return;
+  try{[data.jobs,data.mine,data.applied]=await Promise.all([api("/jobs"),api("/mine"),api("/applied")]);
+    if(!document.activeElement||!["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))render()}catch(e){}
+}
+function render(){
+  $("#who").innerHTML=me?`<span class="muted">${esc(me.name||me.phone)}</span><button id="out">Log out</button>`:"";
+  if(me)$("#out").onclick=logout;
+  const a=$("#app");
+  if(!token||!me)return login(a);
+  if(!me.name)return profile(a);
+  main(a);
+}
+function login(a){
+  a.innerHTML=`<div class="card"><h2>Log in with your phone</h2>${step==="phone"?`
+  <label>Mobile number</label><input id="ph" inputmode="tel" placeholder="9876543210">
+  <button class="p w" id="go">Send OTP</button>`:`
+  <label>Enter the OTP sent to ${esc(phone)}</label><input id="otp" inputmode="numeric" maxlength="8" autocomplete="one-time-code">
+  ${devOtp?`<div class="note">DEV mode (no SMS): your OTP is <b>${esc(devOtp)}</b></div>`:""}
+  <button class="p w" id="go">Verify</button><button class="w" id="back">Change number</button>`}
+  <p class="err">${esc(msg)}</p></div>`;
+  msg="";
+  $("#go").onclick=async()=>{try{
+    if(step==="phone"){const r=await api("/otp/send","POST",{phone:$("#ph").value});phone=r.phone;devOtp=r.devOtp||"";step="otp"}
+    else{const r=await api("/otp/verify","POST",{phone,code:$("#otp").value});token=r.token;me=r.user;localStorage.setItem("wc_token",token);step="phone";devOtp="";refresh()}
+  }catch(e){msg=e.message}render()};
+  if(step==="otp")$("#back").onclick=()=>{step="phone";render()};
+}
+function profile(a){
+  a.innerHTML=`<div class="card"><h2>Tell us about you</h2><label>Your name</label><input id="nm"><label>Area / city</label><input id="ar">
+  <button class="p w" id="sv">Continue</button><p class="err" id="m"></p></div>`;
+  $("#sv").onclick=async()=>{try{me=await api("/me","PUT",{name:$("#nm").value,area:$("#ar").value});await refresh();render()}catch(e){$("#m").textContent=e.message}};
+}
+function main(a){
+  const T=[["find","Find work"],["post","Post work"],["mine","My posts"],["applied","My applications"]];
+  a.innerHTML=`<div class="tabs">${T.map(t=>`<button data-t="${t[0]}" class="${tab===t[0]?"on":""}">${t[1]}</button>`).join("")}</div><div id="body"></div>`;
+  a.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
+  ({find:findV,post:postV,mine:mineV,applied:appliedV})[tab]($("#body"));
+}
+const jobCard=(j,x="")=>`<div class="card job"><div class="row" style="justify-content:space-between"><h3>${esc(j.title)}</h3><span class="pay">₹${esc(j.pay)}</span></div>
+<div><span class="tag">${esc(j.cat)}</span>${j.status==="filled"?'<span class="tag">Filled</span>':""}</div>
+<p class="muted" style="margin:6px 0">📍 ${esc(j.place)} &nbsp; 🗓 ${esc(j.when)}</p><p style="margin:6px 0">${esc(j.desc)}</p>
+<p class="muted" style="margin:6px 0">Posted by ${esc(j.byName)}</p>${x}</div>`;
+function findV(B){
+  const l=data.jobs.filter(j=>j.status==="open"&&(!filter.cat||j.cat===filter.cat)&&(!filter.q||(j.title+j.desc+j.place).toLowerCase().includes(filter.q.toLowerCase())));
+  B.innerHTML=`<div class="row" style="margin-bottom:12px"><input class="grow" id="q" placeholder="Search jobs or place" value="${esc(filter.q)}">
+  <select class="grow" id="c"><option value="">All categories</option>${CATS.map(c=>`<option ${filter.cat===c?"selected":""}>${c}</option>`).join("")}</select></div>
+  ${l.length?l.map(j=>jobCard(j,j.mine?'<span class="muted">Your post</span>':j.applied?"<button disabled>Applied ✓</button>":`<button class="p" data-a="${j.id}">Apply for this work</button>`)).join(""):'<div class="empty">No jobs yet.</div>'}`;
+  $("#q").oninput=e=>{filter.q=e.target.value;const p=e.target.selectionStart;render();const q=$("#q");q.focus();q.setSelectionRange(p,p)};
+  $("#c").onchange=e=>{filter.cat=e.target.value;render()};
+  B.querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`/jobs/${b.dataset.a}/apply`,"POST")}catch(e){alert(e.message)}await refresh();render()});
+}
+function postV(B){
+  B.innerHTML=`<div class="card"><h2>Post a part-time job</h2><label>Job title</label><input id="t">
+  <label>Category</label><select id="cat">${CATS.map(c=>`<option>${c}</option>`).join("")}</select>
+  <div class="row"><div class="grow"><label>Pay (₹)</label><input id="pay" placeholder="500 per day"></div><div class="grow"><label>When</label><input id="when" placeholder="Sat 9am–1pm"></div></div>
+  <label>Place</label><input id="pl" value="${esc(me.area||"")}"><label>Details</label><textarea id="d"></textarea>
+  <button class="p w" id="go">Publish job</button><p class="err" id="m"></p></div>`;
+  $("#go").onclick=async()=>{try{await api("/jobs","POST",{title:$("#t").value,cat:$("#cat").value,pay:$("#pay").value,when:$("#when").value,place:$("#pl").value,desc:$("#d").value});tab="mine";await refresh();render()}catch(e){$("#m").textContent=e.message}};
+}
+function mineV(B){
+  B.innerHTML=data.mine.length?data.mine.map(j=>jobCard(j,`<b>${j.people.length}</b> applicant${j.people.length===1?"":"s"}
+  ${j.people.map(x=>`<div class="app"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.area)} · ${esc(x.phone)}</div></div><a href="tel:${esc(x.phone)}"><button class="p">Call</button></a></div>`).join("")}
+  <div class="row" style="margin-top:10px"><button data-f="${j.id}" data-s="${j.status}">${j.status==="filled"?"Re-open":"Mark as filled"}</button><button class="d" data-x="${j.id}">Delete</button></div>`)).join(""):'<div class="empty">You have not posted any work yet.</div>';
+  B.querySelectorAll("[data-f]").forEach(b=>b.onclick=async()=>{await api("/jobs/"+b.dataset.f,"PATCH",{status:b.dataset.s==="filled"?"open":"filled"});await refresh();render()});
+  B.querySelectorAll("[data-x]").forEach(b=>b.onclick=async()=>{if(b.dataset.c!=="1"){b.dataset.c="1";b.textContent="Tap again to confirm";return}await api("/jobs/"+b.dataset.x,"DELETE");await refresh();render()});
+}
+function appliedV(B){
+  B.innerHTML=data.applied.length?data.applied.map(j=>jobCard(j,`<div class="row"><a href="tel:${esc(j.byPhone)}"><button class="p">Call ${esc(j.byName)}</button></a><button class="d" data-w="${j.id}">Withdraw</button></div>`)).join(""):'<div class="empty">You have not applied for any work yet.</div>';
+  B.querySelectorAll("[data-w]").forEach(b=>b.onclick=async()=>{await api(`/jobs/${b.dataset.w}/apply`,"DELETE");await refresh();render()});
+}
+(async()=>{if(token){try{me=await api("/me");await refresh()}catch(e){}}render();setInterval(refresh,8000)})();
+</script></body></html>

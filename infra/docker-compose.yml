@@ -1,0 +1,4 @@
+# Placeholder for local infrastructure.
+# The API currently runs directly with Node.js (see services/api).
+# Add services here when containerised local development is introduced.
+services: {}
