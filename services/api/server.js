@@ -158,6 +158,6 @@ api.get("/applied", (req, res) =>
   res.json(db.prepare(JOB_SQL.replace("u.name AS byName,", "u.name AS byName, j.owner AS byPhone,") +
     " WHERE EXISTS(SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.phone=@me) ORDER BY j.created DESC").all({ me: req.phone })));
 
-app.use("/api", api);
+app.get("/api/jobs/public",(req,res)=>res.json(db.prepare(`SELECT id,title,cat,pay,whenText AS "when",place,descr AS "desc",status,created FROM jobs WHERE status='open' ORDER BY created DESC LIMIT 24`).all()));app.use("/api",api);
 app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
 app.listen(PORT, () => console.log(`Part-Timers running on http://localhost:${PORT}`));

@@ -2,6 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><title>Part-Timers</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="landing.css">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--text:#1a1d23;--muted:#667085;--line:#e3e6eb;--brand:#1f7a5a;--bt:#fff;--soft:#e4f3ec;--warn:#b42318}
 @media (prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1d2128;--text:#eceff4;--muted:#98a2b3;--line:#2d333c;--brand:#3fb68b;--bt:#08241a;--soft:#1b3a2e;--warn:#f97066;color-scheme:dark}}
@@ -108,4 +109,5 @@ function appliedV(B){
   B.querySelectorAll("[data-w]").forEach(b=>b.onclick=async()=>{await api(`/jobs/${b.dataset.w}/apply`,"DELETE");await refresh();render()});
 }
 (async()=>{if(token){try{me=await api("/me");await refresh()}catch(e){}}render();setInterval(refresh,8000)})();
-</script></body></html>
+</script>
+<script src="landing.js" defer></script></body></html>
