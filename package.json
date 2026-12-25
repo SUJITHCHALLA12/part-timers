@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Part-Timers monorepo root: Vercel serverless /api dependencies",
-  "engines": { "node": "20.x" },
+  "engines": { "node": "22.x" },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
     "cors": "^2.8.5",
