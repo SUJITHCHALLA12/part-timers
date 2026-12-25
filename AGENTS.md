@@ -1,124 +1,146 @@
 # AGENTS.md — Part-Timers
 
-Instructions for AI coding agents and human contributors working in this repository.
-Read this fully before making changes.
+Instructions for coding agents and human contributors. Read this fully before
+changing anything, then read the phase doc for the issue you are working on
+(`docs/implementation/`).
 
 ## 1. What this product is
-Part-Timers is a location-first platform for part-time, same-day, and short-term jobs in India.
-Workers see jobs ranked by distance from where they are. Employers post jobs at a physical location.
-It is NOT a remote freelancing marketplace. Distance and location are core product concepts,
-so treat them as first-class in every feature.
 
-## 2. Current status
-- Legacy MVP (Node + SQLite + vanilla JS, console OTP) is kept for reference under /legacy. Do not extend it.
-- v2 (this structure) is in Phase 0: foundation and starter skeleton only.
-- Do NOT build the full app unless the task explicitly says so. Prefer working thin slices.
+Part-Timers is a location-first platform for part-time, in-person jobs in
+India. Workers (students, homemakers, anyone seeking flexible income) find
+nearby work that fits their schedule. Employers (individuals and local
+businesses — shops, cafes, offices, events, households) post short shifts or
+recurring help and reach workers nearby. Matching is by proximity,
+availability and reliability (ratings, completed jobs).
 
-## 3. Stack (pinned decisions — do not swap without a decision record)
+It is NOT a remote freelancing marketplace (not Upwork/Fiverr): no global
+gigs, no bidding, no portfolios. If a person must physically be there,
+Part-Timers is for it. Distance and location are first-class in every feature.
+
+Target: a scalable Google Play Store Android app (Flutter, Android first)
+plus a website, sharing one backend API.
+
+## 2. Current status (verified on `main`, Dec 2026 — do not overstate)
+
+- `services/api` — legacy MVP: Node/Express (JavaScript), SQLite
+  (better-sqlite3), optional WhatsApp OTP (`whatsapp.js`), serves the web
+  client. Public open-jobs endpoint for guest browsing (no phone fields).
+  It does NOT yet use TypeScript or PostgreSQL/PostGIS.
+- `apps/web` — vanilla HTML/CSS/JS landing page (search, category chips,
+  featured jobs, OTP modal; merged in PR #11). Keep and freeze feature work
+  here until the v2 API exists; fix only bugs/privacy issues.
+- `apps/mobile` — Flutter starter. Screens are UI stubs, NOT wired to any
+  API (issue #10). Never describe it as a working app.
+- `docs/` — planning docs. `infra/` — infrastructure (verify contents
+  before assuming anything about it).
+- No automated test suite exists yet. Claims in old PRs were manual checks.
+- Known defects: a stale duplicate of the web app at repo-root `/web`
+  (issue #9 — remove it, `apps/web` is canonical); contradictory OTP notes
+  in older docs (resolved by section 3 below).
+
+Rule: state what is built, stubbed and planned separately. Never invent
+users, metrics, features, versions or prices.
+
+## 3. Pinned decisions (change only via a decision record in `docs/`)
+
 | Layer | Choice |
 |---|---|
-| Mobile | Flutter (stable), Riverpod, dio, Google Maps Flutter, Geolocator |
-| API | Node.js 20 LTS, Express, TypeScript, Zod, pg (node-postgres), jsonwebtoken |
-| DB | PostgreSQL 16 + PostGIS |
-| Tests | Jest + supertest (API); flutter_test (mobile) |
-| Push | Firebase Cloud Messaging (later) |
-| OTP | Provider interface. Dev = console. Prod = WhatsApp Business API (later) |
-| Payments | Razorpay + UPI (later, interface only for now) |
-| Target | Android first, Google Play Store |
+| Mobile | Flutter (stable), Android first, Play Store target |
+| Web | Existing vanilla client for now; rebuild decision in Phase 6 |
+| API | Node.js + Express; TypeScript from Phase 1 |
+| Database | PostgreSQL + PostGIS (nearby/radius search) from Phase 1 |
+| Auth | WhatsApp OTP via Meta WhatsApp Cloud API; JWT sessions |
+| Push | Firebase Cloud Messaging (Phase 6) |
+| Payments | Razorpay later, only after the hiring flow is proven |
 
-Adding a dependency requires a one-line justification in the PR description.
+OTP rules: no Twilio, no Firebase Auth/Firestore for OTP, no SMS OTP
+(cost at scale). Template `part_timers_otp` (copy-code button); env vars
+`WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION`,
+`WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_OTP_TEMPLATE_LANG`. Dev without config may
+print OTPs to the server console; production must fail closed, never fall
+back to console. WhatsApp authentication messages are charged per message
+in India — rate-limit and cap OTP sends per number/IP.
 
 ## 4. Repository layout
-- `apps/mobile` — Flutter app (feature-first folders under lib/features)
-- `services/api` — Express API (modules under src/modules, one folder per domain)
-- `services/api/migrations` — plain numbered SQL files. Never edit an applied migration. Add a new one.
-- `infra` — docker-compose for local Postgres/PostGIS
-- `docs` — decisions (decisions.md), setup, architecture notes
 
-## 5. Conventions
+- `apps/mobile` — Flutter app (feature-first under `lib/features`)
+- `apps/web` — website client (canonical; no root-level copy)
+- `services/api` — Express API (one module per domain)
+- `services/api/migrations` — numbered SQL files; never edit an applied
+  migration, add a new one
+- `infra` — local/dev infrastructure (e.g. Postgres/PostGIS compose)
+- `docs/implementation` — phase-wise implementation plan (source of truth)
 
-### General
-- Small, focused PRs. One concern per PR.
-- Conventional commits: `feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`.
-- No dead code, no commented-out code, no TODO without an owner tag or phase number, e.g. `TODO(phase-3): ...`.
-- Prefer boring, explicit code over clever abstractions.
+## 5. Working rules
 
-### API (services/api)
-- All routes are versioned under `/api/v1`.
-- Validate every input with Zod at the route boundary. Never trust `req.body` or `req.query`.
-- Error shape is always `{ "error": { "code": "SNAKE_CASE", "message": "..." } }`.
-- Use `next(err)` for unexpected errors. Never leak stack traces to clients.
-- Authorization is enforced in middleware (`auth`, `requireRole`), never inside handlers alone.
-- Database access goes through repo files (`*.repo.ts`). Route handlers do not write raw SQL.
-- Use parameterized queries only. String-concatenated SQL is a blocking review failure.
+- One branch per PR, small and focused, against `main`. One concern per PR.
+- Conventional commits: `feat:`, `fix:`, `chore:`, `docs:`, `test:`,
+  `refactor:`. Short, plain commit messages.
+- Test before pushing and before merging. A PR merges only after its change
+  has been checked. Add tests with the feature once a suite exists
+  (Phase 0/1); until then state exactly what you verified manually.
+- Prefer working thin slices over building the whole app at once. Do not
+  build beyond the phase/issue you were asked for.
+- No dead code, no commented-out code, no TODO without an owner or phase
+  tag, e.g. `TODO(phase-3)`.
+- Adding a dependency needs a one-line justification in the PR description.
+- Never commit `.env` files, tokens, keys or real phone numbers.
 
-### Geo (non-negotiable)
-- Store locations as `geography(Point, 4326)`.
-- Compute distance and radius in SQL with `ST_Distance` and `ST_DWithin`. Never compute distance in JS.
-- Coordinate order in PostGIS is `(lng, lat)`. Double-check every `ST_MakePoint` call.
-- Reject `(0,0)` as an unset location.
-- Radius limits: worker search radius 1–50 km. Default 10 km.
+## 6. API conventions
 
-### Money
-- Store all currency as integer paise (`pay_paise`). No floats. No `NUMERIC` math in JS.
-- Display formatting (₹ and lakh/crore grouping) happens only in the client.
+- Routes versioned under `/api/v1`. Validate every input at the boundary
+  (Zod once TypeScript lands); never trust `req.body`/`req.query`.
+- Error shape: `{ "error": { "code": "SNAKE_CASE", "message": "..." } }`.
+  Never leak stack traces or internal details to clients.
+- Auth and role checks in middleware, not only inside handlers.
+- Parameterised queries only. Cursor pagination for feeds; cap page sizes.
+- Guest browsing must never expose phone numbers or exact home addresses;
+  show approximate distance/area until a hire is confirmed.
 
-### Auth and OTP
-- Phone numbers are E.164 (`+91XXXXXXXXXX`). Normalize on input. Reject anything else.
-- OTP codes are stored as HMAC hashes. Never store plaintext.
-- OTP expiry 5 minutes. Max 5 verify attempts per request.
-- The console OTP provider must throw unless `NODE_ENV=development`.
-- Never log OTP codes, JWTs, or full phone numbers in production logs. Mask phones as `+91******1234`.
-- JWT in mobile is stored in `flutter_secure_storage`, not SharedPreferences.
+## 7. Privacy and safety (non-negotiable)
 
-### Mobile (apps/mobile)
-- Feature-first folders: `lib/features/<feature>/` with screens, widgets, and providers together.
-- Shared code only in `lib/core`.
-- All network calls go through `ApiClient`. Map errors to a single `ApiError` type.
-- No business logic in widgets. Put it in providers or services.
-- Handle loading, empty, and error states on every screen that fetches data.
-- Respect location permission flows: explain first, then request, and handle "denied forever".
+- Phone numbers are PII: never log them, never return another user's phone
+  in an API response, reveal contact details only after a confirmed hire
+  and only to the two parties.
+- Never log OTPs in production. Hash OTPs at rest, expire them quickly,
+  limit attempts, rate-limit auth endpoints.
+- Location: collect the minimum precision needed; nearby search uses
+  radius/area, not public exact coordinates of workers.
+- Validate and escape all user content rendered in web/mobile (XSS-safe).
 
-### Testing
-- Every new API route has at least one happy-path test and one authorization test.
-- Geo logic (`nearby` queries) has an ordering test with known fixtures.
-- Mobile: at least a boot test; add widget tests for new screens with logic.
-- Tests must run against a real Postgres/PostGIS container, not mocks, for DB code.
+## 8. Interface principles
 
-### Security and privacy
-- Never commit secrets. Use `.env` locally and `.env.example` for shape only.
-- Do not collect Aadhaar, PAN, bank details, or precise location history in MVP.
-- Precise worker location is used only for search. Store the last known location, not a trail.
-- Any personal data field must be listed in `docs/data-inventory.md` when added.
+- Worker mobile first: nearby jobs feed is the home screen; distance, pay,
+  timing and category visible without opening a job; apply in two taps;
+  works on low-end Android and slow networks; large tap targets; Hindi and
+  regional-language readiness (no hard-coded strings in new UI).
+- Employer flows optimise for posting a job in under two minutes and
+  reviewing applicants at a glance (distance, rating, availability).
+- Website is for discovery and trust: guest browsing, clear categories,
+  sign-in only when acting (apply/post), no forced sign-up wall.
+- Empty, loading and error states are part of every screen, not extras.
 
-## 6. Workflow for agents
-1. Read this file and the relevant `docs/` notes before coding.
-2. State the task in one sentence and the files you expect to change.
-3. Make the smallest change that satisfies the task.
-4. Run tests: `npm test` in `services/api`, `flutter test` in `apps/mobile`. Report results.
-5. If you add a migration, also run the migration runner on a clean DB and confirm it applies.
-6. If a decision was made that was not in this file, append it to `docs/decisions.md` with date and rationale.
-7. Summarize what changed, what is stubbed, and any open questions. Do not invent requirements.
+## 9. Where to start
 
-## 7. Definition of done
-- Builds and runs locally via `infra/docker-compose.yml` plus documented commands.
-- Tests pass. New behavior has tests.
-- No secrets in diff. No console OTP leakage outside development.
-- Migrations are additive and numbered.
-- README or docs updated if setup or behavior changed.
+Epic: issue #1. Phases: #2 (0), #3 (1), #4 (2), #5 (3), #6 (4), #7 (5),
+#8 (6). Bugs: #9 (duplicate `/web`), #10 (mobile stub). Read
+`docs/implementation/README.md`, then your phase doc, then code.
+## 10. Technical conventions (pinned; carry over from earlier AGENTS.md)
 
-## 8. Out of scope for now (do not build)
-- Payments and payouts (Phase 3). Interface stubs only.
-- Real WhatsApp OTP sending (Phase 2). Provider interface only.
-- Push notifications sending (Phase 2). Token storage schema is fine.
-- Chat between worker and employer.
-- Ratings and reviews.
-- Admin web panel.
-- iOS build.
-- Any remote or freelance-style job types.
-
-## 9. Ask before proceeding if
-- A change alters the location model, money model, or auth model.
-- A new third-party service is needed.
-- A migration would drop or rewrite data.
-- The request conflicts with this file.
+- Versions: Node 20 LTS, PostgreSQL 16 + PostGIS, Flutter stable.
+  Mobile state: Riverpod; HTTP: dio; routing: go_router; location:
+  geolocator; maps only if a later decision adds them (Phase 4 is
+  list-first). API validation: Zod; tests: Jest + supertest (API),
+  flutter test (mobile). New dependencies still need PR justification.
+- Geography: locations are `geography(Point,4326)` with a GiST index;
+  nearby search uses `ST_DWithin`, ordering `ST_Distance`; distances
+  returned in metres and rounded before display.
+- Money: integer paise everywhere; never floats. Timestamps: UTC in the
+  database and API, formatted in the client's timezone for display.
+- IDs: UUID. Soft-delete user-facing records where history matters
+  (jobs, applications); never hard-delete rows other records reference.
+- Env vars: `DATABASE_URL`, `JWT_SECRET`, the `WHATSAPP_*` set in
+  section 3, `FCM_*` from Phase 6. `.env.example` lists names only.
+- Testing: every API route gets tests for happy path, validation
+  failure and authorisation failure; geo queries get inside/outside
+  radius tests; OTP gets expiry/attempt/rate-limit tests.
