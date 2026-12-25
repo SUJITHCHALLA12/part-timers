@@ -64,7 +64,7 @@ export default function App() {
   }, [guest, load]);
 
   const categories = useMemo(() => ['All', ...new Set(jobs.map((j) => j.cat).filter(Boolean))], [jobs]);
-  const visible = jobs.filter((j) => (category === 'All' || j.cat === category) && `${j.title} ${j.location} ${j.cat ?? ''}`.toLowerCase().includes(query.toLowerCase()));
+  const visible = jobs.filter((j) => (category === 'All' || j.cat === category) && `${j.title} ${j.place} ${j.cat ?? ''}`.toLowerCase().includes(query.toLowerCase()));
   if (!guest) return null;
 
   const signIn = (intent) => { if (intent) sessionStorage.setItem('pt_intent', intent); setOtpOpen(true); };
