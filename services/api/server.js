@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS applications(job_id INTEGER, phone TEXT, created INTE
 
 const app = express();
 app.use(express.json({ limit: "20kb" }));
-app.use(express.static(path.join(__dirname, "../../apps/web")));
+const webDist = path.join(__dirname, "../../apps/web/dist"); if (fs.existsSync(webDist)) app.use(express.static(webDist)); app.use(express.static(path.join(__dirname, "../../apps/web")));
 
 // ---- tiny rate limiter (per key, per window) ----
 const hits = new Map();
