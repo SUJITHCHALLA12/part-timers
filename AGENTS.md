@@ -125,3 +125,22 @@ in India — rate-limit and cap OTP sends per number/IP.
 Epic: issue #1. Phases: #2 (0), #3 (1), #4 (2), #5 (3), #6 (4), #7 (5),
 #8 (6). Bugs: #9 (duplicate `/web`), #10 (mobile stub). Read
 `docs/implementation/README.md`, then your phase doc, then code.
+## 10. Technical conventions (pinned; carry over from earlier AGENTS.md)
+
+- Versions: Node 20 LTS, PostgreSQL 16 + PostGIS, Flutter stable.
+  Mobile state: Riverpod; HTTP: dio; routing: go_router; location:
+  geolocator; maps only if a later decision adds them (Phase 4 is
+  list-first). API validation: Zod; tests: Jest + supertest (API),
+  flutter test (mobile). New dependencies still need PR justification.
+- Geography: locations are `geography(Point,4326)` with a GiST index;
+  nearby search uses `ST_DWithin`, ordering `ST_Distance`; distances
+  returned in metres and rounded before display.
+- Money: integer paise everywhere; never floats. Timestamps: UTC in the
+  database and API, formatted in the client's timezone for display.
+- IDs: UUID. Soft-delete user-facing records where history matters
+  (jobs, applications); never hard-delete rows other records reference.
+- Env vars: `DATABASE_URL`, `JWT_SECRET`, the `WHATSAPP_*` set in
+  section 3, `FCM_*` from Phase 6. `.env.example` lists names only.
+- Testing: every API route gets tests for happy path, validation
+  failure and authorisation failure; geo queries get inside/outside
+  radius tests; OTP gets expiry/attempt/rate-limit tests.
