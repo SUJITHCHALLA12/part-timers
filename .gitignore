@@ -27,3 +27,7 @@ coverage/
 Thumbs.db
 .idea/
 .vscode/
+
+# Vite / Vercel build output
+dist/
+.vercel/
