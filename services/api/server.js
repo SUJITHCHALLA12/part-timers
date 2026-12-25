@@ -159,5 +159,10 @@ api.get("/applied", (req, res) =>
     " WHERE EXISTS(SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.phone=@me) ORDER BY j.created DESC").all({ me: req.phone })));
 
 app.get("/api/jobs/public",(req,res)=>res.json(db.prepare(`SELECT id,title,cat,pay,whenText AS "when",place,descr AS "desc",status,created FROM jobs WHERE status='open' ORDER BY created DESC LIMIT 24`).all()));app.use("/api",api);
+app.use("/api", api);
+if(!process.env.VERCEL) app.listen(PORT, () => console.log(`Part-Timers running on http://localhost:${PORT}`));
 app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
-app.listen(PORT, () => console.log(`Part-Timers running on http://localhost:${PORT}`));
+module.exports = app;
+
+
+
