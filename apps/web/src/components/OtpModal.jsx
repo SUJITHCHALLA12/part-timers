@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { sendOtp, verifyOtp } from '../api.js';
 
-export default function OtpModal({ open, onClose, onVerified }) {
+export default function OtpModal({ open, onClose }) {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState('phone');
@@ -9,7 +9,6 @@ export default function OtpModal({ open, onClose, onVerified }) {
   const [error, setError] = useState('');
   const [devOtp, setDevOtp] = useState('');
   const phoneRef = useRef(null);
-
   useEffect(() => { if (open) phoneRef.current?.focus(); }, [open]);
   if (!open) return null;
 
@@ -30,9 +29,9 @@ export default function OtpModal({ open, onClose, onVerified }) {
     setBusy(true); setError('');
     try {
       const data = await verifyOtp(phone, otp);
-      onVerified(data.user);
-      onClose();
-    } catch (err) { setError(err.message); } finally { setBusy(false); }
+      if (data.token) localStorage.setItem('wc_token', data.token);
+      window.location.reload(); // app resumes pt_intent (post/apply)
+    } catch (err) { setError(err.message); setBusy(false); }
   }
 
   return (
@@ -49,27 +48,17 @@ export default function OtpModal({ open, onClose, onVerified }) {
             {step === 'phone' ? (
               <form onSubmit={handleSend}>
                 <label className="form-label" htmlFor="otp-phone">Mobile number</label>
-                <input id="otp-phone" ref={phoneRef} className="form-control" inputMode="numeric"
-                  autoComplete="tel" maxLength={10} value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="9876543210" />
-                <button className="btn btn-primary w-100 mt-3" disabled={busy}>
-                  {busy ? 'Sending…' : 'Send OTP'}
-                </button>
+                <input id="otp-phone" ref={phoneRef} className="form-control" inputMode="numeric" autoComplete="tel" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="9876543210" />
+                <button className="btn btn-primary w-100 mt-3" disabled={busy}>{busy ? 'Sending…' : 'Send OTP'}</button>
               </form>
             ) : (
               <form onSubmit={handleVerify}>
                 <p className="text-secondary">OTP sent to +91 {phone}</p>
                 {devOtp && <div className="alert alert-info">Dev OTP: {devOtp}</div>}
                 <label className="form-label" htmlFor="otp-code">One-time password</label>
-                <input id="otp-code" className="form-control tracking-widest" inputMode="numeric"
-                  autoComplete="one-time-code" maxLength={6} value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="123456" />
-                <button className="btn btn-primary w-100 mt-3" disabled={busy}>
-                  {busy ? 'Verifying…' : 'Verify & sign in'}
-                </button>
-                <button type="button" className="btn btn-link w-100" onClick={handleSend} disabled={busy}>
-                  Resend OTP
-                </button>
+                <input id="otp-code" className="form-control tracking-widest" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="123456" />
+                <button className="btn btn-primary w-100 mt-3" disabled={busy}>{busy ? 'Verifying…' : 'Verify & sign in'}</button>
+                <button type="button" className="btn btn-link w-100" onClick={handleSend} disabled={busy}>Resend OTP</button>
               </form>
             )}
           </div>
