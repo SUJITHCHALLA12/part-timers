@@ -12,7 +12,7 @@ on:
       - ".github/workflows/android.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -40,9 +40,6 @@ jobs:
       - name: Show Flutter version
         run: flutter --version
 
-      # apps/mobile has no committed android/ folder yet, so generate the
-      # Android platform scaffolding in CI. Existing lib/ and pubspec.yaml
-      # are backed up and restored so `flutter create` cannot overwrite them.
       - name: Generate Android platform if missing
         run: |
           if [ ! -d android ]; then
@@ -66,3 +63,16 @@ jobs:
           name: part-timers-android-apk
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Publish v0.1.0 GitHub Release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp apps/mobile/build/app/outputs/flutter-apk/app-release.apk part-timers-v0.1.0.apk
+          if gh release view v0.1.0 >/dev/null 2>&1; then
+            gh release upload v0.1.0 part-timers-v0.1.0.apk --clobber
+          else
+            gh release create v0.1.0 part-timers-v0.1.0.apk --title "part-timers v0.1.0" --notes "Android APK for part-timers v0.1.0. Download part-timers-v0.1.0.apk below and install it on Android."
+          fi
