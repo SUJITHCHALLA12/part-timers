@@ -51,17 +51,129 @@ jobs:
             cp /tmp/mobile-pubspec.yaml pubspec.yaml
           fi
 
+      - name: Configure release signing and app name
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          # Key password is the same as the keystore password.
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Missing KEYSTORE_BASE64, KEYSTORE_PASSWORD or KEY_ALIAS secret."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \n\r\t' | base64 --decode > android/app/keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=keystore.jks
+          EOF
+          python3 <<'PY'
+          import pathlib, re
+
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          text, count = re.subn(r'android:label="[^"]*"', 'android:label="Part-Timers"', text, count=1)
+          if count == 0:
+              raise SystemExit("android:label not found in AndroidManifest.xml")
+          manifest.write_text(text)
+
+          gradle = pathlib.Path("android/app/build.gradle.kts")
+          if gradle.exists():
+              content = gradle.read_text()
+              if "keystoreProperties" not in content:
+                  header = (
+                      "import java.io.FileInputStream\n"
+                      "import java.util.Properties\n\n"
+                      "val keystoreProperties = Properties()\n"
+                      "val keystorePropertiesFile = rootProject.file(\"key.properties\")\n"
+                      "if (keystorePropertiesFile.exists()) {\n"
+                      "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
+                      "}\n\n"
+                  )
+                  signing = (
+                      "    signingConfigs {\n"
+                      "        create(\"release\") {\n"
+                      "            keyAlias = keystoreProperties[\"keyAlias\"] as String\n"
+                      "            keyPassword = keystoreProperties[\"keyPassword\"] as String\n"
+                      "            storeFile = file(keystoreProperties[\"storeFile\"] as String)\n"
+                      "            storePassword = keystoreProperties[\"storePassword\"] as String\n"
+                      "        }\n"
+                      "    }\n\n"
+                  )
+                  if "    buildTypes {" not in content:
+                      raise SystemExit("buildTypes block not found in build.gradle.kts")
+                  content = header + content.replace("    buildTypes {", signing + "    buildTypes {", 1)
+              content = content.replace(
+                  'signingConfig = signingConfigs.getByName("debug")',
+                  'signingConfig = signingConfigs.getByName("release")',
+              )
+              if 'signingConfigs.getByName("release")' not in content:
+                  raise SystemExit("Release signing config was not applied in build.gradle.kts")
+              gradle.write_text(content)
+          else:
+              gradle = pathlib.Path("android/app/build.gradle")
+              content = gradle.read_text()
+              if "keystoreProperties" not in content:
+                  header = (
+                      "def keystoreProperties = new Properties()\n"
+                      "def keystorePropertiesFile = rootProject.file('key.properties')\n"
+                      "if (keystorePropertiesFile.exists()) {\n"
+                      "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n"
+                      "}\n\n"
+                  )
+                  signing = (
+                      "    signingConfigs {\n"
+                      "        release {\n"
+                      "            keyAlias keystoreProperties['keyAlias']\n"
+                      "            keyPassword keystoreProperties['keyPassword']\n"
+                      "            storeFile file(keystoreProperties['storeFile'])\n"
+                      "            storePassword keystoreProperties['storePassword']\n"
+                      "        }\n"
+                      "    }\n"
+                  )
+                  if "    buildTypes {" not in content:
+                      raise SystemExit("buildTypes block not found in build.gradle")
+                  content = header + content.replace("    buildTypes {", signing + "    buildTypes {", 1)
+              content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
+              if "signingConfigs.release" not in content:
+                  raise SystemExit("Release signing config was not applied in build.gradle")
+              gradle.write_text(content)
+          print("Configured Part-Timers label and release signing.")
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Build signed release APK
         run: flutter build apk --release
+
+      - name: Build signed release AAB
+        run: flutter build appbundle --release
+
+      - name: Verify APK signature and app name
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort | tail -n 1)
+          AAPT=$(find "$SDK_ROOT/build-tools" -name aapt -type f | sort | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
+          "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk | grep "application-label:"
+          "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk | grep -q "application-label:'Part-Timers'"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: part-timers-android-apk
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: part-timers-android-aab
+          path: apps/mobile/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
 
       - name: Publish v0.1.0 GitHub Release
@@ -71,8 +183,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp apps/mobile/build/app/outputs/flutter-apk/app-release.apk part-timers-v0.1.0.apk
+          cp apps/mobile/build/app/outputs/bundle/release/app-release.aab part-timers-v0.1.0.aab
           if gh release view v0.1.0 >/dev/null 2>&1; then
-            gh release upload v0.1.0 part-timers-v0.1.0.apk --clobber
+            gh release upload v0.1.0 part-timers-v0.1.0.apk part-timers-v0.1.0.aab --clobber
+            gh release edit v0.1.0 --title "Part-Timers v0.1.0" --notes "Signed Android release for Part-Timers v0.1.0. Download part-timers-v0.1.0.apk below and install it on Android."
           else
-            gh release create v0.1.0 part-timers-v0.1.0.apk --title "part-timers v0.1.0" --notes "Android APK for part-timers v0.1.0. Download part-timers-v0.1.0.apk below and install it on Android."
+            gh release create v0.1.0 part-timers-v0.1.0.apk part-timers-v0.1.0.aab --title "Part-Timers v0.1.0" --notes "Signed Android release for Part-Timers v0.1.0. Download part-timers-v0.1.0.apk below and install it on Android."
           fi
