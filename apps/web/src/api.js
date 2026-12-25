@@ -3,7 +3,6 @@ const BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
 async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     ...options,
   });
@@ -14,6 +13,6 @@ async function request(path, options = {}) {
 
 export const fetchPublicJobs = () => request('/api/jobs/public');
 export const sendOtp = (phone) =>
-  request('/api/auth/send-otp', { method: 'POST', body: JSON.stringify({ phone }) });
-export const verifyOtp = (phone, otp) =>
-  request('/api/auth/verify-otp', { method: 'POST', body: JSON.stringify({ phone, otp }) });
+  request('/api/otp/send', { method: 'POST', body: JSON.stringify({ phone }) });
+export const verifyOtp = (phone, code) =>
+  request('/api/otp/verify', { method: 'POST', body: JSON.stringify({ phone, code }) });
