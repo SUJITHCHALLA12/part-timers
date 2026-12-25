@@ -1,0 +1,68 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "apps/mobile/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show Flutter version
+        run: flutter --version
+
+      # apps/mobile has no committed android/ folder yet, so generate the
+      # Android platform scaffolding in CI. Existing lib/ and pubspec.yaml
+      # are backed up and restored so `flutter create` cannot overwrite them.
+      - name: Generate Android platform if missing
+        run: |
+          if [ ! -d android ]; then
+            cp -R lib /tmp/mobile-lib
+            cp pubspec.yaml /tmp/mobile-pubspec.yaml
+            flutter create --platforms=android --org com.parttimers --project-name part_timers_mobile .
+            rm -rf lib test
+            cp -R /tmp/mobile-lib lib
+            cp /tmp/mobile-pubspec.yaml pubspec.yaml
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: part-timers-android-apk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
