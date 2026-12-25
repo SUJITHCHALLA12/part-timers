@@ -63,7 +63,7 @@ jobs:
             echo "::error::Missing KEYSTORE_BASE64, KEYSTORE_PASSWORD or KEY_ALIAS secret."
             exit 1
           fi
-          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \n\r\t' | base64 --decode > android/app/keystore.jks && keytool -list -keystore android/app/keystore.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \n\r\t' | base64 --decode > android/app/keystore.jks && ls -l android/app/keystore.jks && (keytool -list -keystore android/app/keystore.jks -storepass "$KEYSTORE_PASSWORD" || { echo "::error::Keystore cannot be opened with KEYSTORE_PASSWORD - check the password and KEYSTORE_BASE64"; exit 1; })
           cat > android/key.properties <<EOF
           storePassword=$KEYSTORE_PASSWORD
           keyPassword=$KEY_PASSWORD
