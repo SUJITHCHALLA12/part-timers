@@ -4,6 +4,7 @@ import OtpModal from './components/OtpModal.jsx';
 import { EmptyState, ErrorState, OfflineState, SlowState } from './components/StateScreens.jsx';
 
 const SLOW_MS = 2500;
+const isGuest = () => !localStorage.getItem('wc_token');
 
 function JobCard({ job, onApply }) {
   return (
@@ -27,13 +28,13 @@ function JobCard({ job, onApply }) {
 }
 
 export default function App() {
+  const [guest] = useState(isGuest);
   const [jobs, setJobs] = useState([]);
-  const [status, setStatus] = useState('loading'); // loading|slow|ready|offline|error
+  const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [otpOpen, setOtpOpen] = useState(false);
-  const [user, setUser] = useState(null);
 
   const load = useCallback(async () => {
     if (!navigator.onLine) { setStatus('offline'); return; }
@@ -49,47 +50,47 @@ export default function App() {
     } finally { clearTimeout(slowTimer); }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  // Guests see the landing; signed-in users go straight to the app in index.html.
   useEffect(() => {
+    if (!guest) return;
+    document.body.classList.add('landing-on');
+    document.getElementById('app')?.style.setProperty('display', 'none');
+    load();
     const goOffline = () => setStatus('offline');
     const goOnline = () => load();
     window.addEventListener('offline', goOffline);
     window.addEventListener('online', goOnline);
     return () => { window.removeEventListener('offline', goOffline); window.removeEventListener('online', goOnline); };
-  }, [load]);
+  }, [guest, load]);
 
-  const categories = useMemo(
-    () => ['All', ...new Set(jobs.map((j) => j.category).filter(Boolean))], [jobs]);
-  const visible = jobs.filter((j) =>
-    (category === 'All' || j.category === category) &&
-    `${j.title} ${j.location} ${j.category ?? ''}`.toLowerCase().includes(query.toLowerCase()));
+  const categories = useMemo(() => ['All', ...new Set(jobs.map((j) => j.category).filter(Boolean))], [jobs]);
+  const visible = jobs.filter((j) => (category === 'All' || j.category === category) && `${j.title} ${j.location} ${j.category ?? ''}`.toLowerCase().includes(query.toLowerCase()));
+  if (!guest) return null;
+
+  const signIn = (intent) => { if (intent) sessionStorage.setItem('pt_intent', intent); setOtpOpen(true); };
 
   return (
-    <>
+    <div id="landing">
       <header className="navbar navbar-expand bg-white border-bottom sticky-top">
         <div className="container">
           <a className="navbar-brand fw-bold" href="/">⏱ part-timers</a>
-          {user
-            ? <span className="badge text-bg-success">Signed in{user.phone ? ` · ${user.phone}` : ''}</span>
-            : <button type="button" className="btn btn-outline-primary" onClick={() => setOtpOpen(true)}>Sign in</button>}
+          <div className="flex gap-2">
+            <button type="button" className="btn btn-outline-primary" onClick={() => signIn('post')}>Post a job</button>
+            <button type="button" className="btn btn-primary" onClick={() => signIn()}>Sign in</button>
+          </div>
         </div>
       </header>
-
       <main className="container py-5">
         <section className="text-center mx-auto max-w-2xl">
           <h1 className="display-5 fw-bold">Find part-time work near you</h1>
           <p className="lead text-secondary">Real shifts from local employers. Browse open jobs — no sign-in needed.</p>
-          <input className="form-control form-control-lg" type="search" value={query}
-            onChange={(e) => setQuery(e.target.value)} placeholder="Search jobs, places, categories…"
-            aria-label="Search jobs" />
+          <input className="form-control form-control-lg" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search jobs, places, categories…" aria-label="Search jobs" />
           <div className="flex flex-wrap justify-center gap-2 mt-3">
             {categories.map((c) => (
-              <button key={c} type="button" onClick={() => setCategory(c)}
-                className={`btn btn-sm ${c === category ? 'btn-primary' : 'btn-outline-secondary'}`}>{c}</button>
+              <button key={c} type="button" onClick={() => setCategory(c)} className={`btn btn-sm ${c === category ? 'btn-primary' : 'btn-outline-secondary'}`}>{c}</button>
             ))}
           </div>
         </section>
-
         <section className="mt-5" aria-live="polite">
           {status === 'offline' && <OfflineState onRetry={load} />}
           {status === 'slow' && <SlowState />}
@@ -97,20 +98,14 @@ export default function App() {
           {status === 'error' && <ErrorState message={error} onRetry={load} />}
           {status === 'ready' && (visible.length === 0
             ? <EmptyState onClear={() => { setQuery(''); setCategory('All'); }} />
-            : (
-              <div className="row g-4">
-                {visible.map((job) => (
-                  <div className="col-md-6 col-lg-4" key={job.id ?? job._id}>
-                    <JobCard job={job} onApply={() => setOtpOpen(true)} />
-                  </div>
-                ))}
-              </div>
-            ))}
+            : <div className="row g-4">{visible.map((job) => (
+                <div className="col-md-6 col-lg-4" key={job.id ?? job._id}>
+                  <JobCard job={job} onApply={() => signIn('apply')} />
+                </div>))}</div>)}
         </section>
       </main>
-
       <footer className="border-top py-4 text-center text-secondary">part-timers — local part-time shifts, fairly paid.</footer>
-      <OtpModal open={otpOpen} onClose={() => setOtpOpen(false)} onVerified={setUser} />
-    </>
+      <OtpModal open={otpOpen} onClose={() => setOtpOpen(false)} />
+    </div>
   );
 }
