@@ -12,15 +12,15 @@ function JobCard({ job, onApply }) {
       <div className="card-body flex flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
           <h3 className="card-title h5 mb-0">{job.title}</h3>
-          <span className="badge text-bg-success">₹{job.payPerHour}/hr</span>
+          <span className="badge text-bg-success">₹{job.pay}/hr</span>
         </div>
-        <p className="text-secondary mb-0">{job.employerName || 'Local employer'} · {job.location}</p>
+        <p className="text-secondary mb-0">{job.byName || 'Local employer'} · {job.place}</p>
         <div className="flex flex-wrap gap-2 text-sm">
-          {job.category && <span className="badge text-bg-light border">{job.category}</span>}
-          {job.shift && <span className="badge text-bg-light border">{job.shift}</span>}
+          {job.cat && <span className="badge text-bg-light border">{job.cat}</span>}
+          {job.when && <span className="badge text-bg-light border">{job.when}</span>}
           {job.workersNeeded && <span className="badge text-bg-light border">{job.workersNeeded} needed</span>}
         </div>
-        {job.description && <p className="card-text line-clamp-3">{job.description}</p>}
+        {job.desc && <p className="card-text line-clamp-3">{job.desc}</p>}
         <button type="button" className="btn btn-primary mt-auto" onClick={onApply}>Apply</button>
       </div>
     </article>
@@ -63,8 +63,8 @@ export default function App() {
     return () => { window.removeEventListener('offline', goOffline); window.removeEventListener('online', goOnline); };
   }, [guest, load]);
 
-  const categories = useMemo(() => ['All', ...new Set(jobs.map((j) => j.category).filter(Boolean))], [jobs]);
-  const visible = jobs.filter((j) => (category === 'All' || j.category === category) && `${j.title} ${j.location} ${j.category ?? ''}`.toLowerCase().includes(query.toLowerCase()));
+  const categories = useMemo(() => ['All', ...new Set(jobs.map((j) => j.cat).filter(Boolean))], [jobs]);
+  const visible = jobs.filter((j) => (category === 'All' || j.cat === category) && `${j.title} ${j.location} ${j.cat ?? ''}`.toLowerCase().includes(query.toLowerCase()));
   if (!guest) return null;
 
   const signIn = (intent) => { if (intent) sessionStorage.setItem('pt_intent', intent); setOtpOpen(true); };
