@@ -20,34 +20,31 @@ Part-Timers is for it. Distance and location are first-class in every feature.
 Target: a scalable Google Play Store Android app (Flutter, Android first)
 plus a website, sharing one backend API.
 
-## 2. Current status (verified on `main`, Dec 2026 — do not overstate)
+## 2. Current status (verified on `main`, 27 Dec 2026 — do not overstate)
 
-- `services/api` — two APIs side by side. Legacy MVP: Node/Express
-  (JavaScript), SQLite (better-sqlite3), WhatsApp OTP (`whatsapp.js`),
-  serves production traffic and the web client today. Phase 1 v2
-  (PR #19, merged 27 Dec 2026): TypeScript strict Express in
-  `services/api/src/`, PostgreSQL/PostGIS migration `0001_init.sql`,
-  `GET /api/v1/health` and guest `GET /api/v1/jobs`. V2 is NOT wired to
-  production traffic yet; cutover is its own PR after parity checks.
-  Phase 1 finish (CI/PostGIS proof, production wiring) and Phase 2 auth
-  are in progress.
-- `apps/web` — Vite + React website (PR #17, merged 27 Dec 2026),
-  live on Vercel. Guest browsing/search, OTP modal, worker/employer
-  flows against the legacy API. The old "vanilla client, freeze until
-  Phase 6" decision is superseded — see `docs/decisions.md`.
-- `apps/mobile` — Flutter app with real screens (PR #16, merged
-  27 Dec 2026): login/OTP, jobs, job detail, post-a-job, account.
-  Partial: some flows use the legacy API, sample/mock data exists
-  behind `USE_MOCK`, earnings/messages/notifications are placeholders.
-  Never describe it as a finished app.
-- `docs/` — planning docs; `docs/implementation/README.md` carries the
-  phase status table. `infra/docker-compose.yml` — local
-  PostgreSQL 16 + PostGIS for the v2 API.
-- Automated tests exist: API Jest suites (`services/api/tests/`,
-  integration tests need a real PostGIS via `TEST_DATABASE_URL`) and a
-  Flutter boot test. CI for the API is not on `main` yet (workflows
-  permission — see `docs/implementation/backlog.md`).
-- Repo-root `/web` duplicate is already gone; `apps/web` is canonical.
+- `services/api` — legacy JavaScript/SQLite API still serves production.
+  V2 TypeScript/Express API has PostGIS guest job search (PR #19),
+  WhatsApp OTP and rotating JWT sessions (PR #22), authenticated profile
+  read/update (PR #26), and request-boundary/pagination hardening (PR #28).
+  V2 is not wired to production traffic. API CI and real PostGIS proof are
+  still missing; see `docs/implementation/backlog.md`.
+- `apps/web` — Vite + React website (PR #17), live on Vercel. Guest
+  browsing and worker/employer flows still use the legacy API.
+- `apps/mobile` — Flutter app screens (PR #16) were extended in PR #27.
+  The guest job feed and OTP use v2 API routes. Profile editing,
+  applications, employer posting/review, saved jobs and several other
+  actions still use local sample/in-memory state; messages, notifications
+  and earnings are labelled stubs. PR #27 merged without Flutter analyze
+  or tests because the SDK was unavailable in its build environment.
+  Never describe the app as complete or its local actions as persisted.
+- `apps/mobile/lib/features` now contains feature screens and providers;
+  older files under `lib/screens` remain. `API_V2_URL` must be supplied
+  when running the v2-backed screens; v2 has no production cutover yet.
+- API Jest tests include PostGIS integration cases that require a real
+  database via `TEST_DATABASE_URL`. No API CI workflow is present on
+  `main`. `infra/docker-compose.yml` provides local PostgreSQL/PostGIS.
+- `apps/web` is the canonical website; the former root `/web` duplicate
+  is gone.
 
 Rule: state what is built, stubbed and planned separately. Never invent
 users, metrics, features, versions or prices.
@@ -74,7 +71,7 @@ in India — rate-limit and cap OTP sends per number/IP.
 
 ## 4. Repository layout
 
-- `apps/mobile` — Flutter app (`lib/screens`, `lib/data`, `lib/services` today; feature-first refactor is Phase 4 scope)
+- `apps/mobile` — Flutter app; current feature screens/providers live under `lib/features`, with older screen files still present
 - `apps/web` — website client (canonical; no root-level copy)
 - `services/api` — legacy JS API (`server.js`) + v2 TypeScript API (`src/`)
 - `services/api/migrations` — numbered SQL files; never edit an applied
@@ -143,10 +140,9 @@ status, then your phase doc, then code.
 ## 10. Technical conventions (pinned; carry over from earlier AGENTS.md)
 
 - Versions: Node 20 LTS, PostgreSQL 16 + PostGIS, Flutter stable.
-  Mobile today: `http`, `flutter_secure_storage`, `connectivity_plus`,
-  ad-hoc navigation. Riverpod/dio/go_router/geolocator are a Phase 4
-  migration decision, not current code. API validation: Zod; tests:
-  Jest (API), flutter test (mobile). New dependencies need PR justification.
+  Mobile uses Riverpod, Dio, go_router and flutter_secure_storage; nearby
+  GPS and Google Maps integration remain future work. API validation: Zod;
+  tests: Jest (API), flutter test (mobile). New dependencies need PR justification.
 - Geography: locations are `geography(Point,4326)` with a GiST index;
   nearby search uses `ST_DWithin`, ordering `ST_Distance`; distances
   returned in metres and rounded before display.
