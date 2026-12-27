@@ -1,6 +1,10 @@
 # Phase 3 — Core domain: users, jobs, applications, hiring
 
-Issue: #5. Depends on: Phases 1-2. Blocks: Phases 4-6.
+Status: ~25%, v2 not started (27 Dec 2026); legacy API already has
+jobs/apply/withdraw/my-posts/applicants to reach parity with.
+Related issues: #3 (applications flow), #4 (profiles/nearby search),
+#8 (fake-job safety), #9 (location privacy). Depends on: Phases 1-2.
+Blocks: Phases 4-6.
 
 ## Goal
 

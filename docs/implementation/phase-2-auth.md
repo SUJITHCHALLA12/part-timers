@@ -1,6 +1,9 @@
 # Phase 2 — Auth: WhatsApp OTP and JWT sessions
 
-Issue: #4. Depends on: Phase 1. Blocks: Phases 3-6.
+Status: ~20%, in progress (27 Dec 2026). Legacy WhatsApp OTP
+(`services/api/otp.js`, `whatsapp.js`) already serves web/mobile;
+this phase is the v2 equivalent. Related issue: #2 (finish OTP
+login via WhatsApp). Depends on: Phase 1. Blocks: Phases 3-6.
 
 ## Goal
 
@@ -28,7 +31,7 @@ Auth, no SMS OTP — with sessions web and mobile can share.
   (hashed at rest, revocable, reuse detection), logout, `GET /auth/me`,
   role claim (worker/employer/both) enforced in middleware.
 - First sign-in creates the user; profile completion is Phase 3.
-- Web OTP modal (PR #11) repointed at the v2 endpoints; same UX contract:
+- Web OTP modal (React site, PR #17) repointed at the v2 endpoints; same UX contract:
   phone -> code -> signed-in state, sign out.
 - Tests: request/verify happy path with a fake WhatsApp sender, wrong/
   expired/reused code, attempt and rate limits, refresh rotation/reuse,

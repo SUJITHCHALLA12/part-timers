@@ -2,7 +2,10 @@
 
 Status 27 Dec 2026: code merged PR #19; acceptance pending CI PostGIS green + audit.
 
-Issue: #3. Depends on: Phase 0. Blocks: Phases 2-6.
+Status: ~85%, merged in PR #19 (`3e5b622`, 27 Dec 2026); finishing
+(CI/PostGIS proof, production wiring) in progress. Related issues:
+#4 (profiles/nearby search), #6 (tests/CI). Depends on: Phase 0.
+Blocks: Phases 2-6.
 
 ## Goal
 
@@ -41,7 +44,8 @@ the same smoke checks; cut over in its own PR.
 - [ ] Fresh setup: compose up, migrate, seed, API boots, health OK.
 - [ ] Guest open-jobs returns seeded jobs with distance, no phone/PII.
 - [ ] Nearby query proven by tests (inside/outside radius, ordering).
-- [ ] Invalid input returns the standard error shape, never a stack trace.
+- [x] Invalid input returns the standard error shape, never a stack trace.
+      (Unit tests pass locally; guest field-safety covered there too.)
 - [ ] CI green: lint, typecheck, tests.
 
 ## Risks

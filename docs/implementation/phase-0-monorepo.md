@@ -1,8 +1,8 @@
 # Phase 0 — Monorepo setup and cleanup
 
-Status 27 Dec 2026: mostly done; CI workflow added in docs-ci PR, fresh-clone check pending.
 
 Issues: #2 (setup), #9 (duplicate web), #10 (mobile stub labelling).
+Status: ~70%, in progress (27 Dec 2026). Related issues: #6 (tests/CI).
 Depends on: nothing. Blocks: every later phase.
 
 ## Goal
@@ -12,10 +12,10 @@ test and trust — before any v2 feature work.
 
 ## Scope in
 
-- Remove the stale repo-root `/web` duplicate (#9); `apps/web` is the only
-  web client. Verify nothing links to the removed copy.
-- Mark `apps/mobile` clearly as a scaffold in its README (#10) until
-  Phase 4 wires it to the API; remove any copy implying it works.
+- ~~Remove the stale repo-root `/web` duplicate~~ — done; `apps/web` is
+  the only web client.
+- Mobile README must describe screens honestly (partial, placeholders
+  labelled) until Phase 4 wires it to the v2 API.
 - Pin tool versions (Node LTS, Flutter stable) in version files and
   document them; one package manager per JS workspace, lockfiles committed.
 - Root scripts/README: install, run API, run web, run mobile, lint, test.
@@ -41,12 +41,14 @@ fresh clone, #9 and #10 closed with evidence.
 ## Acceptance criteria
 
 - [ ] Fresh clone: documented commands install and boot API + web.
-- [ ] No `/web` at repo root; no broken references to it.
-- [ ] Mobile scaffold labelled; nobody can mistake it for a working app.
+- [x] No `/web` at repo root; no broken references to it.
+- [x] Mobile state labelled honestly in its README (partial screens,
+      placeholders named); nobody can mistake it for a finished app.
 - [ ] CI runs lint + tests on PRs and passes on `main`.
 - [ ] No secrets or real phone numbers anywhere in the repo.
 
 ## Risks
 
-Deleting the wrong web copy (diff both first, keep the newer PR #11
-version); tooling churn eating product time — timebox this phase.
+Tooling churn eating product time — timebox this phase. CI workflow
+files need workflows permission to land via the GitHub integration
+(see backlog.md).
