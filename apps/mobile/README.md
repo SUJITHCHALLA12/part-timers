@@ -42,4 +42,4 @@ endpoints are `/api/otp/send` and `/api/otp/verify`. Never commit
 secrets; pass the API base URL via `--dart-define`. 
 
 
-App icon: final Part-Timers logo in `assets/icon/` (adaptive foreground padded for circle/squircle/rounded/teardrop, background #045D31), applied by the Android workflow.
+App icon: final Part-Timers logo in `assets/icon/` (adaptive foreground padded for circle/squircle/rounded/teardrop, background #037E41), applied by the Android workflow.
