@@ -69,6 +69,17 @@ class Session extends AsyncNotifier<User?> {
     state = AsyncData(await _save(res.data as Map));
   }
 
+  Future<Options> authenticatedOptions() async {
+    final token = await _store.read(key: _access);
+    if (token == null) throw StateError('Sign in to continue.');
+    return Options(headers: {'Authorization': 'Bearer $token'});
+  }
+
+  void updateDisplayName(String name) {
+    final current = state.valueOrNull;
+    if (current != null) state = AsyncData((name: name, role: current.role));
+  }
+
   Future<void> signOut() async {
     final token = await _store.read(key: _refresh);
     await _clear();
