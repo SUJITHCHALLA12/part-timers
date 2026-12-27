@@ -30,8 +30,7 @@ Built and merged: legacy JS/SQLite API still serving production;
 Vite + React website (PR #17) using the legacy API; v2 TypeScript API
 with PostGIS guest jobs (PR #19), OTP/JWT (PR #22), profile read/update
 (PR #26), and API boundary hardening (PR #28); Flutter UI extension
-(PR #27) with v2 guest jobs and OTP. The mobile profile, applications
-and employer actions remain local stubs. In progress: Phase 1 CI and
+(PR #27) with v2 guest jobs and OTP. Mobile profile name/area and worker application actions are being wired to the v2 API; saved jobs and employer actions remain local stubs. In progress: Phase 1 CI and
 PostGIS proof, followed by separate v2 production cutover work; Phase 3
 core domain beyond profile. Phase 2 auth code is merged, while real
 WhatsApp sender setup remains an owner step. Known gaps are tracked in
