@@ -19,16 +19,14 @@ final sessionProvider = AsyncNotifierProvider<Session, User?>(Session.new);
 /// null means signed out.
 class Session extends AsyncNotifier<User?> {
   Dio get _dio => ref.read(dioProvider);
-  User _user(Object? u) =>
-      (name: (u as Map)['display_name'] as String?, role: u['role'] as String?);
+  User _user(Object? u) => (name: (u as Map)['display_name'] as String?, role: u['role'] as String?);
 
   @override
   Future<User?> build() async {
     final token = await _store.read(key: _access);
     if (token == null) return null;
     try {
-      final res = await _dio.get('/api/v1/auth/me',
-          options: Options(headers: {'Authorization': 'Bearer $token'}));
+      final res = await _dio.get('/api/v1/auth/me', options: Options(headers: {'Authorization': 'Bearer $token'}));
       return _user(res.data['user']);
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) return _rotate();
@@ -40,8 +38,7 @@ class Session extends AsyncNotifier<User?> {
     final token = await _store.read(key: _refresh);
     if (token == null) return null;
     try {
-      final res = await _dio
-          .post('/api/v1/auth/refresh', data: {'refresh_token': token});
+      final res = await _dio.post('/api/v1/auth/refresh', data: {'refresh_token': token});
       return _save(res.data as Map);
     } on DioException catch (e) {
       if (e.response?.statusCode != 401) return (name: null, role: null);
@@ -63,14 +60,12 @@ class Session extends AsyncNotifier<User?> {
 
   /// Returns the seconds to wait before resending.
   Future<int> requestOtp(String phone) async {
-    final res =
-        await _dio.post('/api/v1/auth/otp/request', data: {'phone': phone});
+    final res = await _dio.post('/api/v1/auth/otp/request', data: {'phone': phone});
     return (res.data['resend_after_seconds'] as num).toInt();
   }
 
   Future<void> verify(String phone, String code) async {
-    final res = await _dio
-        .post('/api/v1/auth/otp/verify', data: {'phone': phone, 'code': code});
+    final res = await _dio.post('/api/v1/auth/otp/verify', data: {'phone': phone, 'code': code});
     state = AsyncData(await _save(res.data as Map));
   }
 
@@ -96,4 +91,3 @@ class Session extends AsyncNotifier<User?> {
     }
   }
 }
-
