@@ -52,3 +52,28 @@ export function hashesEqual(a: string, b: string): boolean {
   const bufB = Buffer.from(b);
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
+
+export const MFA_TOKEN_TTL_SECONDS = 5 * 60;
+
+/** Short-lived scoped token issued after first factor when TOTP is on. */
+export function signMfaToken(user: AuthUser, secret: string): string {
+  return jwt.sign(
+    { sub: user.id, role: user.role, type: "mfa", jti: randomBytes(16).toString("hex") },
+    secret,
+    { expiresIn: MFA_TOKEN_TTL_SECONDS }
+  );
+}
+
+export function verifyMfaToken(
+  token: string, secret: string
+): { sub: string; role: Role; jti: string } | null {
+  try {
+    const decoded = jwt.verify(token, secret) as jwt.JwtPayload;
+    if (decoded.type !== "mfa" || typeof decoded.sub !== "string" ||
+        typeof decoded.jti !== "string") return null;
+    if (decoded.role !== "worker" && decoded.role !== "employer" && decoded.role !== "both") return null;
+    return { sub: decoded.sub, role: decoded.role, jti: decoded.jti };
+  } catch {
+    return null;
+  }
+}
