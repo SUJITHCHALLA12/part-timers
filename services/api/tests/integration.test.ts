@@ -294,7 +294,7 @@ describeDb("postgres/postgis integration", () => {
   it("employer can create a job with PostGIS coordinates in longitude-latitude order", async () => {
     const pool = new Pool({ connectionString: url });
     const employerId = randomUUID();
-    const phone = `+919${randomUUID().replace(/\\D/g, "").slice(0, 9)}`;
+    const phone = `+919${String(Math.floor(100_000_000 + Math.random() * 900_000_000))}`;
     const jwtSecret = "employer-job-create-integration-secret";
     const token = signAccessToken({
       id: employerId, role: "employer", displayName: "Local Shop", area: "Central"
