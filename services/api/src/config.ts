@@ -5,6 +5,9 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.string().min(1).optional(),
   CORS_ORIGINS: z.string().optional(),
+  TRUST_PROXY: z.enum(["true","false"]).default("false"),
+  IP_INTEL_URL: z.string().url().optional(),
+  IP_INTEL_API_KEY: z.string().min(1).optional(),
   JWT_SECRET: z.string().min(32).optional(),
   WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
@@ -35,6 +38,9 @@ export interface Config {
   corsOrigins: string[];
   jwtSecret?: string;
   whatsapp?: WhatsAppConfig;
+  trustProxy?: boolean;
+  ipIntelUrl?: string;
+  ipIntelApiKey?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -47,6 +53,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     nodeEnv: parsed.data.NODE_ENV,
     port: parsed.data.PORT,
     databaseUrl: parsed.data.DATABASE_URL,
+    trustProxy: parsed.data.TRUST_PROXY === "true",
+    ipIntelUrl: parsed.data.IP_INTEL_URL,
+    ipIntelApiKey: parsed.data.IP_INTEL_API_KEY,
     corsOrigins: parsed.data.CORS_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean) ?? [],
     jwtSecret: parsed.data.JWT_SECRET,
     whatsapp: {

@@ -16,3 +16,6 @@ export const sendOtp = (phone) =>
   request('/api/otp/send', { method: 'POST', body: JSON.stringify({ phone }) });
 export const verifyOtp = (phone, code) =>
   request('/api/otp/verify', { method: 'POST', body: JSON.stringify({ phone, code }) });
+
+export const checkLocation = (signals) =>
+  request('/api/v1/location/check', { method: 'POST', body: JSON.stringify(signals) });

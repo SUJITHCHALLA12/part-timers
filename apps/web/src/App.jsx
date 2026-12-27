@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchPublicJobs } from './api.js';
 import OtpModal from './components/OtpModal.jsx';
+import VpnBanner from './components/VpnBanner.jsx';
 import { Header, Hero, CategoryFilter, JobList, HowItWorks, Earnings, Testimonials, FAQ, Footer } from './components/sections.jsx';
 
 const pay = (j) => parseFloat(String(j.pay).replace(/,/g, '')) || 0;
@@ -39,7 +40,7 @@ export default function App() {
   if (sort !== 'default') shown.sort((a, b) => (sort === 'high' ? pay(b) - pay(a) : pay(a) - pay(b)));
 
   return (<>
-    <Header signIn={signIn} />
+    <VpnBanner /><Header signIn={signIn} />
     <main>
       <Hero query={query} setQuery={setQuery} />
       <section id="jobs">
