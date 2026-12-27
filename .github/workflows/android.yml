@@ -85,7 +85,7 @@ jobs:
           values.mkdir(parents=True, exist_ok=True)
           (values / "ic_launcher_background.xml").write_text(
               '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-              '    <color name="ic_launcher_background">#005C2E</color>\n</resources>\n'
+              '    <color name="ic_launcher_background">#037E41</color>\n</resources>\n'
           )
           print("Applied final logo adaptive icon.")
           PY
