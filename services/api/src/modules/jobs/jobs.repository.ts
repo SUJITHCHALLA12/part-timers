@@ -30,6 +30,39 @@ export interface JobsRepository {
   listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }>;
 }
 
+export interface CreateJobInput {
+  title: string;
+  category: string;
+  description: string;
+  pay_amount_paise: number;
+  pay_period: "hour" | "day" | "shift" | "month";
+  area: string;
+  lat: number;
+  lng: number;
+  starts_at?: string;
+  ends_at?: string;
+  headcount: number;
+}
+
+export interface CreatedJob {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  pay_amount_paise: number;
+  pay_period: string;
+  area: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  headcount: number;
+  status: "open";
+  created_at: string;
+}
+
+export interface EmployerJobsRepository {
+  createJob(employerId: string, input: CreateJobInput): Promise<CreatedJob>;
+}
+
 interface Cursor { d: number | null; c: string; id: string }
 
 function encodeCursor(cursor: Cursor): string {
@@ -52,8 +85,44 @@ export function approximateDistance(distanceM: number | null): number | null {
   return Math.max(100, Math.round(distanceM / 100) * 100);
 }
 
-export class PgJobsRepository implements JobsRepository {
+export class PgJobsRepository implements JobsRepository, EmployerJobsRepository {
   constructor(private pool: Pool) {}
+
+  async createJob(employerId: string, input: CreateJobInput): Promise<CreatedJob> {
+    const result = await this.pool.query(
+      `INSERT INTO jobs (
+         employer_id, title, category, description, pay_amount_paise, pay_period,
+         area, location, starts_at, ends_at, headcount, status
+       )
+       VALUES (
+         $1, $2, $3, $4, $5, $6, $7,
+         ST_SetSRID(ST_MakePoint($8, $9), 4326)::geography,
+         $10, $11, $12, 'open'
+       )
+       RETURNING id, title, category, description, pay_amount_paise, pay_period,
+                 area, starts_at, ends_at, headcount, status, created_at`,
+      [
+        employerId, input.title, input.category, input.description, input.pay_amount_paise,
+        input.pay_period, input.area, input.lng, input.lat, input.starts_at ?? null,
+        input.ends_at ?? null, input.headcount
+      ]
+    );
+    const row = result.rows[0] as Record<string, unknown>;
+    return {
+      id: String(row.id),
+      title: String(row.title),
+      category: String(row.category),
+      description: String(row.description),
+      pay_amount_paise: Number(row.pay_amount_paise),
+      pay_period: String(row.pay_period),
+      area: String(row.area),
+      starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
+      ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+      headcount: Number(row.headcount),
+      status: "open",
+      created_at: new Date(row.created_at as string).toISOString()
+    };
+  }
 
   async listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }> {
     const hasLocation = query.lat !== undefined && query.lng !== undefined;

@@ -1,6 +1,6 @@
 # Phase 4 — Flutter worker app
 
-Status: ~30%, partial (27 Dec 2026). PR #16 merged real screens
+Status: partial (27 Dec 2026). PR #33 wires worker applications; profile name and area use the v2 API in the current profile slice. Saved jobs and location-based discovery remain incomplete. PR #16 merged real screens
 (login/OTP, jobs, detail, post-a-job, account) on the legacy API
 with labelled placeholders; this phase rewires to v2 and completes
 the worker loop. Related issues: #9 (location privacy), #10
@@ -9,7 +9,7 @@ the worker loop. Related issues: #9 (location privacy), #10
 ## Goal
 
 The stub becomes a real Android-first worker app wired to the v2 API:
-sign in, discover jobs, apply, and track application status.
+sign in, maintain a profile, discover jobs, apply, and track application status.
 
 ## Scope in
 

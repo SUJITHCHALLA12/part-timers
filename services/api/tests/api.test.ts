@@ -163,6 +163,36 @@ describe("phase 1 api", () => {
     expect(invalidTransition.status).toBe(400);
     expect(invalidTransition.body.error.code).toBe("VALIDATION_ERROR");
   });
+    it("job creation requires employer authorization and validates location and pay", async () => {
+    const app = createApp({ ...config, jwtSecret: "job-create-test-secret-at-least-32-chars" }, stubRepository);
+    const unauthorised = await request(app).post("/api/v1/jobs").send({});
+    expect(unauthorised.status).toBe(401);
+
+    const workerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000401",
+      role: "worker",
+      displayName: null,
+      area: null
+    }, "job-create-test-secret-at-least-32-chars");
+    const forbidden = await request(app).post("/api/v1/jobs")
+      .set("Authorization", `Bearer ${workerToken}`).send({});
+    expect(forbidden.status).toBe(403);
+
+    const employerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000402",
+      role: "employer",
+      displayName: null,
+      area: null
+    }, "job-create-test-secret-at-least-32-chars");
+    const invalid = await request(app).post("/api/v1/jobs")
+      .set("Authorization", `Bearer ${employerToken}`)
+      .send({
+        title: "Stock helper", category: "retail", pay_amount_paise: 10000,
+        pay_period: "hour", area: "Central", lat: 0, lng: 0
+      });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.code).toBe("VALIDATION_ERROR");
+  });
 
   it("profile reads and updates require authentication", async () => {
     const app = createApp(config, stubRepository);

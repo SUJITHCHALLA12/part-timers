@@ -9,6 +9,8 @@ import { requestContext } from "./middleware";
 import { healthRouter } from "./modules/health/health.routes";
 import { PgJobsRepository, type JobsRepository } from "./modules/jobs/jobs.repository";
 import { jobsRouter } from "./modules/jobs/jobs.routes";
+import { employerJobsRouter } from "./modules/jobs/employer-jobs.routes";
+import type { EmployerJobsRepository } from "./modules/jobs/jobs.repository";
 import { PgAuthRepository, type AuthRepository } from "./modules/auth/auth.repository";
 import { authRouter } from "./modules/auth/auth.routes";
 import { AuthService } from "./modules/auth/auth.service";
@@ -19,6 +21,12 @@ import { PgProfilesRepository, type ProfilesRepository } from "./modules/profile
 import { profilesRouter } from "./modules/profiles/profiles.routes";
 import { PgApplicationsRepository, type ApplicationsRepository } from "./modules/applications/applications.repository";
 import { applicationsRouter } from "./modules/applications/applications.routes";
+import { PgPasskeyRepository, type PasskeyRepository } from "./modules/auth/passkey.repository";
+import { passkeyRouter } from "./modules/auth/passkey.routes";
+import { PasskeyService, type WebAuthnLib } from "./modules/auth/passkey.service";
+import { PgTotpRepository, type TotpRepository } from "./modules/auth/totp.repository";
+import { totpRouter } from "./modules/auth/totp.routes";
+import { TotpService } from "./modules/auth/totp.service";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
@@ -26,6 +34,10 @@ export interface AppDeps {
   ipIntelProvider?: IpIntelProvider;
   profilesRepository?: ProfilesRepository;
   applicationsRepository?: ApplicationsRepository;
+  employerJobsRepository?: EmployerJobsRepository;
+  passkeyRepository?: PasskeyRepository;
+  webAuthnLib?: WebAuthnLib;
+  totpRepository?: TotpRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -65,6 +77,36 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
       })
     : undefined;
   app.use("/api/v1", authRouter(authService, authRepository, jwtSecret ?? ""));
+  const passkeyRepository = deps.passkeyRepository ?? (config.databaseUrl
+    ? new PgPasskeyRepository(getPool(config.databaseUrl))
+    : undefined);
+  const passkeyService = passkeyRepository && authRepository && authService && config.webauthn
+    ? new PasskeyService({
+        repository: passkeyRepository,
+        config: config.webauthn,
+        getUserById: (id) => authRepository.getUserById(id),
+        issueSession: (user) => authService.issueSessionForUser(user),
+        lib: deps.webAuthnLib
+      })
+    : undefined;
+  app.use("/api/v1", passkeyRouter(passkeyService, authRepository, jwtSecret ?? ""));
+  const totpRepository = deps.totpRepository ?? (config.databaseUrl
+    ? new PgTotpRepository(getPool(config.databaseUrl))
+    : undefined);
+  const totpService = totpRepository && authRepository && authService && jwtSecret
+    ? new TotpService({
+        repository: totpRepository,
+        encryptionKey: config.totpEncryptionKey,
+        nodeEnv: config.nodeEnv,
+        jwtSecret,
+        getUserById: (id) => authRepository.getUserById(id),
+        issueFullSession: (user) => authService.issueFullSession(user)
+      })
+    : undefined;
+  if (authService && totpService) {
+    authService.setTotpGate((userId) => totpService.isEnabled(userId));
+  }
+  app.use("/api/v1", totpRouter(totpService, authRepository, jwtSecret ?? ""));
   const profilesRepository = deps.profilesRepository ?? (config.databaseUrl
     ? new PgProfilesRepository(getPool(config.databaseUrl))
     : undefined);
@@ -73,6 +115,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgApplicationsRepository(getPool(config.databaseUrl))
     : undefined);
   app.use("/api/v1", applicationsRouter(applicationsRepository, jwtSecret ?? ""));
+  const employerJobsRepository = deps.employerJobsRepository ?? (config.databaseUrl
+    ? new PgJobsRepository(getPool(config.databaseUrl))
+    : undefined);
+  app.use("/api/v1", employerJobsRouter(employerJobsRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;

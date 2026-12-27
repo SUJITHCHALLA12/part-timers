@@ -2,7 +2,8 @@
 
 Location-first part-time jobs for India: a Play Store Android app (Flutter)
 and a website on one Node/Express API with PostgreSQL + PostGIS, WhatsApp
-OTP sign-in, FCM notifications, and Razorpay only after hiring is proven.
+OTP sign-in, FCM notifications, and payments only after hiring is proven
+(plan: [../payments-premium-plan.md](../payments-premium-plan.md)).
 
 This folder is the source of truth. `AGENTS.md` holds the working rules;
 each phase doc below is self-contained enough to execute from its issue.
@@ -13,7 +14,7 @@ each phase doc below is self-contained enough to execute from its issue.
 | 1 | [phase-1-backend.md](phase-1-backend.md) | ~85% — merged, finishing | PR #19 (`3e5b622`); CI/PostGIS proof + prod wiring pending, in progress | TypeScript API + Postgres/PostGIS |
 | 2 | [phase-2-auth.md](phase-2-auth.md) | merged; owner setup pending | PR #22 — WhatsApp OTP + rotating JWT sessions merged; real-send setup remains an owner step | WhatsApp OTP + JWT sessions |
 | 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | in progress | PR #31 adds apply/withdraw; current slice adds worker history and mobile wiring; employer job writes and hiring remain | Users, jobs, applications, hiring |
-| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | partial | PR #27 adds guest jobs and OTP; current slice wires apply/history/withdraw; profile and location discovery remain | Worker app: nearby feed, apply |
+| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | partial | PR #27 adds guest jobs and OTP; PR #33 wires apply/history/withdraw; the profile slice wires name/area; saved jobs and location discovery remain | Worker app: nearby feed, apply |
 | 5 | [phase-5-employer.md](phase-5-employer.md) | ~25% — partial | web/mobile post-job on legacy API | Employer post/review/hire/rate |
 | 6 | [phase-6-launch.md](phase-6-launch.md) | ~5% — not started | Android APK workflow exists; signing suspect open | FCM, ratings polish, Play Store |
 
@@ -30,7 +31,7 @@ Built and merged: legacy JS/SQLite API still serving production;
 Vite + React website (PR #17) using the legacy API; v2 TypeScript API
 with PostGIS guest jobs (PR #19), OTP/JWT (PR #22), profile read/update
 (PR #26), and API boundary hardening (PR #28); Flutter UI extension
-(PR #27) with v2 guest jobs and OTP. Mobile application submission, history, and withdrawal are wired in the current worker slice; profile and employer actions remain local stubs. In progress: Phase 1 CI and
+(PR #27) with v2 guest jobs and OTP. Mobile profile name/area and application flows use the v2 API in active slices; saved jobs and employer actions remain local stubs. In progress: Phase 1 CI and
 PostGIS proof, followed by separate v2 production cutover work; Phase 3
 core domain beyond worker applications. Phase 2 auth code is merged, while real
 WhatsApp sender setup remains an owner step. Known gaps are tracked in

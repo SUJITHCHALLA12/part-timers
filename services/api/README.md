@@ -39,7 +39,7 @@ optional `lat`, `lng`, `radius_m`, `category`, `q`, `limit`, `cursor`), and
 Phase 2 auth: `POST /api/v1/auth/otp/request`, `POST /api/v1/auth/otp/verify`,
 `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`.
 Guest responses never include phone numbers or exact locations; distance is
-approximate. Worker applications are available at `POST /api/v1/jobs/:jobId/applications`, `GET /api/v1/applications/me`, and `POST /api/v1/applications/:applicationId/withdraw`. Employer posting and review transitions remain Phase 3 work.
+approximate. Worker applications are available at `POST /api/v1/jobs/:jobId/applications`, `GET /api/v1/applications/me`, and `POST /api/v1/applications/:applicationId/withdraw`. Employers can create a job with `POST /api/v1/jobs`; shortlist/reject/hire and job editing remain Phase 3 work.
 
 Phase 2 auth notes: WhatsApp OTP only (template `part_timers_otp`, env
 `WHATSAPP_*` above). Codes are 6 digits, HMAC-hashed at rest, 5-minute expiry,
@@ -58,3 +58,30 @@ run only when `TEST_DATABASE_URL` points at a real PostgreSQL/PostGIS).
 Phase 3 profile slice: authenticated `GET /api/v1/profile/me` and
 `PATCH /api/v1/profile/me` read or update the signed-in user's display name
 and area. The profile API does not accept role or phone changes.
+
+Passkeys (WebAuthn) and authenticator two-step verification:
+
+- Passkey creation and login use the device screen lock or biometric
+  (`userVerification: "required"`); no OTP is involved in the passkey
+  flow. OTP remains for first sign-in and account recovery before a
+  passkey exists. Endpoints: `POST /api/v1/auth/passkeys/register/options`
+  and `/register/verify` (signed in), `POST /api/v1/auth/passkeys/login/options`
+  and `/login/verify` (discoverable credentials), `GET /api/v1/auth/passkeys`,
+  `DELETE /api/v1/auth/passkeys/:id`. Challenges are server-side,
+  single-use, 5-minute expiry; counter regression is rejected (clone
+  detection). Production requires `WEBAUTHN_RP_ID` (the domain) and
+  `WEBAUTHN_ORIGINS`; without them passkey endpoints fail closed.
+  Android passkeys additionally need Digital Asset Links
+  (`/.well-known/assetlinks.json`) on the RP domain — a later setup step.
+- TOTP two-step verification (authenticator apps): `POST /api/v1/auth/totp/setup`
+  returns the `otpauth://` URI and secret once, `POST /api/v1/auth/totp/confirm`
+  enables it and returns 10 single-use recovery codes once (hashed at
+  rest), `GET /api/v1/auth/totp/status`, `DELETE /api/v1/auth/totp`
+  (requires a valid code or recovery code). Secrets are AES-256-GCM
+  encrypted with `TOTP_ENCRYPTION_KEY` (32-byte base64; production fails
+  closed without it). When TOTP is enabled, OTP and passkey login return
+  a 5-minute `mfa_token` instead of a session; `POST /api/v1/auth/totp/verify`
+  with a code or recovery code exchanges it for the full session.
+  OTP fallback does NOT bypass TOTP when it is enabled — recovery codes
+  are the way back in if the authenticator is lost. Codes are
+  replay-protected per time-step and verify attempts are capped.
