@@ -208,7 +208,7 @@ class ApplicationsScreen extends ConsumerWidget {
                       child: ListTile(
                         title: Text(application.title),
                         subtitle: Text(
-                          '${application.pay}\\n${application.area}',
+                          '${application.pay}\n${application.area}',
                         ),
                         isThreeLine: true,
                         trailing: application.status == 'applied'
