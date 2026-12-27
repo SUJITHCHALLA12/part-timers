@@ -10,7 +10,17 @@ export interface ApplicationResult {
   created_at: string;
 }
 
+export interface WorkerApplicationResult extends ApplicationResult {
+  title: string;
+  category: string;
+  pay_amount_paise: number;
+  pay_period: string;
+  area: string;
+  starts_at: string | null;
+}
+
 export interface ApplicationsRepository {
+  listForWorker(workerId: string): Promise<WorkerApplicationResult[]>;
   apply(jobId: string, workerId: string): Promise<ApplicationResult>;
   withdraw(applicationId: string, workerId: string): Promise<ApplicationResult>;
 }
@@ -20,6 +30,15 @@ interface ApplicationRow {
   job_id: string;
   status: ApplicationStatus;
   created_at: Date | string;
+}
+
+interface WorkerApplicationRow extends ApplicationRow {
+  title: string;
+  category: string;
+  pay_amount_paise: number;
+  pay_period: string;
+  area: string;
+  starts_at: Date | string | null;
 }
 
 function toApplication(row: ApplicationRow): ApplicationResult {
@@ -33,6 +52,27 @@ function toApplication(row: ApplicationRow): ApplicationResult {
 
 export class PgApplicationsRepository implements ApplicationsRepository {
   constructor(private pool: Pool) {}
+
+  async listForWorker(workerId: string): Promise<WorkerApplicationResult[]> {
+    const result = await this.pool.query(
+      `SELECT a.id, a.job_id, a.status, a.created_at,
+              j.title, j.category, j.pay_amount_paise, j.pay_period, j.area, j.starts_at
+       FROM applications a
+       JOIN jobs j ON j.id = a.job_id
+       WHERE a.worker_id = $1
+       ORDER BY a.created_at DESC, a.id DESC`,
+      [workerId]
+    );
+    return (result.rows as WorkerApplicationRow[]).map((row) => ({
+      ...toApplication(row),
+      title: row.title,
+      category: row.category,
+      pay_amount_paise: row.pay_amount_paise,
+      pay_period: row.pay_period,
+      area: row.area,
+      starts_at: row.starts_at === null ? null : new Date(row.starts_at).toISOString()
+    }));
+  }
 
   async apply(jobId: string, workerId: string): Promise<ApplicationResult> {
     const client = await this.pool.connect();
