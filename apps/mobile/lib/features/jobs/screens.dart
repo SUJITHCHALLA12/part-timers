@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
 import '../stub/stub_data.dart';
+import '../worker/applications.dart';
 import 'data.dart';
 
 // All copy in one place, ready to move to ARB files for Hindi.
@@ -93,10 +94,26 @@ class GuestJobDetail extends ConsumerWidget {
     var signedIn = await ref.read(sessionProvider.future) != null;
     if (!signedIn && context.mounted) signedIn = await context.push<bool>('/login') ?? false;
     if (signedIn && context.mounted) {
-      // Stub: applications API is Phase 3. Recorded locally, labelled sample.
-      ref.read(stubProvider.notifier).apply(id: job.id, title: job.title, pay: job.pay, area: job.area);
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Application saved on this phone (sample).')));
+      try {
+        await applyToJob(ref, job.id);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Your application was sent.')),
+          );
+        }
+      } on DioException catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(errorText(error))),
+          );
+        }
+      } on StateError catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error.message ?? 'Sign in to apply.')),
+          );
+        }
+      }
     }
   }
 
