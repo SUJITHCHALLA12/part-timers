@@ -8,7 +8,8 @@ const body = z.object({
   lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional(),
   timezone: z.string().max(60).optional(), language: z.string().max(20).optional(),
   vpn_transport: z.boolean().optional(), manual_area: z.string().trim().min(1).max(80).optional()
-}).refine(v => (v.lat === undefined) === (v.lng === undefined), { message: "lat and lng together" });
+}).refine(v => (v.lat === undefined) === (v.lng === undefined), { message: "lat and lng together" })
+  .refine(v => v.lat === undefined || v.lat !== 0 || v.lng !== 0, { message: "lat and lng cannot both be zero" });
 
 async function run(provider: IpIntelProvider, req: { ip?: string }, input: z.infer<typeof body>) {
   const intel = await provider.lookup(req.ip ?? "");
