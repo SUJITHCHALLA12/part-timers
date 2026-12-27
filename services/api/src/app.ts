@@ -13,18 +13,22 @@ import { PgAuthRepository, type AuthRepository } from "./modules/auth/auth.repos
 import { authRouter } from "./modules/auth/auth.routes";
 import { AuthService } from "./modules/auth/auth.service";
 import { createOtpSender, type OtpSender } from "./modules/auth/sender";
+import { HttpIpIntelProvider, NullIpIntelProvider, type IpIntelProvider } from "./modules/location/location";
+import { locationRouter } from "./modules/location/location.routes";
 import { PgProfilesRepository, type ProfilesRepository } from "./modules/profiles/profiles.repository";
 import { profilesRouter } from "./modules/profiles/profiles.routes";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
   otpSender?: OtpSender | null;
+  ipIntelProvider?: IpIntelProvider;
   profilesRepository?: ProfilesRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
   const app = express();
   app.disable("x-powered-by");
+  if (config.trustProxy) app.set("trust proxy", 1);
   app.use(helmet());
   app.use(cors({
     origin: config.corsOrigins.length > 0 ? config.corsOrigins : false
@@ -36,7 +40,11 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
   const repository = jobsRepository ?? (config.databaseUrl
     ? new PgJobsRepository(getPool(config.databaseUrl))
     : undefined);
+  const ipIntel = deps.ipIntelProvider ?? (config.ipIntelUrl
+    ? new HttpIpIntelProvider(config.ipIntelUrl, config.ipIntelApiKey)
+    : new NullIpIntelProvider());
   app.use("/api/v1", healthRouter(config));
+  app.use("/api/v1", locationRouter(ipIntel));
   app.use("/api/v1", jobsRouter(repository));
 
   const authRepository = deps.authRepository ?? (config.databaseUrl
@@ -62,4 +70,3 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
   app.use(errorHandler);
   return app;
 }
-
