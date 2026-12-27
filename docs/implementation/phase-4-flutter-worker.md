@@ -9,7 +9,7 @@ the worker loop. Related issues: #9 (location privacy), #10
 ## Goal
 
 The stub becomes a real Android-first worker app wired to the v2 API:
-sign in, see nearby jobs, apply, track applications.
+sign in, discover jobs, apply, and track application status.
 
 ## Scope in
 

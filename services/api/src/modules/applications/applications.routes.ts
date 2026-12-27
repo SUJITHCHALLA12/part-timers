@@ -14,6 +14,18 @@ export function applicationsRouter(
   const router = Router();
   const workerOnly = [requireAuth(jwtSecret), requireRole("worker")];
 
+  router.get("/applications/me", ...workerOnly, async (req, res, next) => {
+    try {
+      if (!repository) {
+        throw new ApiError(503, "APPLICATIONS_UNAVAILABLE", "Applications are temporarily unavailable");
+      }
+      const applications = await repository.listForWorker(req.auth!.userId);
+      res.json({ data: applications });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post("/jobs/:jobId/applications", ...workerOnly, async (req, res, next) => {
     try {
       const { jobId } = jobParams.parse(req.params);
