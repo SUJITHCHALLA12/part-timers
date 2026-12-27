@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
 import '../jobs/data.dart';
+import 'applications.dart';
 import '../jobs/screens.dart' show JobCard;
 import '../stub/stub_data.dart';
 
@@ -104,7 +105,8 @@ class WorkerDashboard extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     final stub = ref.watch(stubProvider);
     final jobs = ref.watch(jobsProvider((q: '', category: null)));
-    final active = stub.applications.where((a) => a.status != 'withdrawn').length;
+    final applications = ref.watch(applicationsProvider);
+    final active = applications.valueOrNull?.where((a) => a.status != 'withdrawn').length ?? 0;
     final name = stub.profile.name.isNotEmpty ? stub.profile.name : session.valueOrNull?.name;
     return Scaffold(
       appBar: AppBar(title: const Text('Part-Timers'), actions: [
@@ -173,40 +175,76 @@ class _SummaryCard extends StatelessWidget {
       );
 }
 
-/// Screen 7 — my applications (stub).
+/// Screen 7 — application history from the v2 API.
 class ApplicationsScreen extends ConsumerWidget {
   const ApplicationsScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final apps = ref.watch(stubProvider).applications;
+    final applications = ref.watch(applicationsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('My applications')),
-      body: apps.isEmpty
-          ? StateBlock(
-              icon: Icons.assignment_outlined,
-              title: 'No applications yet',
-              text: 'Jobs you apply to will appear here with their status.',
-              action: 'Browse jobs',
-              onAction: () => context.go('/'),
-            )
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              const StubBanner(),
-              for (final a in apps)
-                Card(child: ListTile(
-                  title: Text(a.title),
-                  subtitle: Text('${a.pay}\n${a.area}'),
-                  isThreeLine: true,
-                  trailing: a.status == 'withdrawn'
-                      ? const Chip(label: Text('Withdrawn'))
-                      : PopupMenuButton<String>(
-                          onSelected: (v) {
-                            if (v == 'withdraw') ref.read(stubProvider.notifier).withdraw(a.id);
-                          },
-                          itemBuilder: (_) => const [PopupMenuItem(value: 'withdraw', child: Text('Withdraw application'))],
-                          child: Chip(label: Text(a.status)),
+      body: applications.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => StateBlock(
+          icon: Icons.cloud_off_outlined,
+          title: 'Could not load applications',
+          text: errorText(error),
+          action: 'Try again',
+          onAction: () => ref.invalidate(applicationsProvider),
+        ),
+        data: (apps) => apps.isEmpty
+            ? StateBlock(
+                icon: Icons.assignment_outlined,
+                title: 'No applications yet',
+                text: 'Jobs you apply to will appear here with their status.',
+                action: 'Browse jobs',
+                onAction: () => context.go('/'),
+              )
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  for (final application in apps)
+                    Card(
+                      child: ListTile(
+                        title: Text(application.title),
+                        subtitle: Text(
+                          '${application.pay}\\n${application.area}',
                         ),
-                )),
-            ]),
+                        isThreeLine: true,
+                        trailing: application.status == 'applied'
+                            ? PopupMenuButton<String>(
+                                tooltip: 'Application actions',
+                                onSelected: (action) async {
+                                  if (action != 'withdraw') return;
+                                  try {
+                                    await withdrawApplication(ref, application.id);
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Application withdrawn.')),
+                                      );
+                                    }
+                                  } catch (error) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text(errorText(error))),
+                                      );
+                                    }
+                                  }
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'withdraw',
+                                    child: Text('Withdraw application'),
+                                  ),
+                                ],
+                                child: Chip(label: Text(application.status)),
+                              )
+                            : Chip(label: Text(application.status)),
+                      ),
+                    ),
+                ],
+              ),
+      ),
     );
   }
 }
