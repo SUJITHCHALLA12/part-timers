@@ -13,7 +13,7 @@ each phase doc below is self-contained enough to execute from its issue.
 | 1 | [phase-1-backend.md](phase-1-backend.md) | ~85% — merged, finishing | PR #19 (`3e5b622`); CI/PostGIS proof + prod wiring pending, in progress | TypeScript API + Postgres/PostGIS |
 | 2 | [phase-2-auth.md](phase-2-auth.md) | merged; owner setup pending | PR #22 — WhatsApp OTP + rotating JWT sessions merged; real-send setup remains an owner step | WhatsApp OTP + JWT sessions |
 | 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | in progress | authenticated profile read/update is the first v2 slice; jobs and applications remain | Users, jobs, applications, hiring |
-| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | ~30% — partial | PR #16 screens, legacy wiring + placeholders | Worker app: nearby feed, apply |
+| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | partial | PR #27 adds v2 guest jobs and OTP; location filtering and real application flow remain | Worker app: nearby feed, apply |
 | 5 | [phase-5-employer.md](phase-5-employer.md) | ~25% — partial | web/mobile post-job on legacy API | Employer post/review/hire/rate |
 | 6 | [phase-6-launch.md](phase-6-launch.md) | ~5% — not started | Android APK workflow exists; signing suspect open | FCM, ratings polish, Play Store |
 
@@ -26,18 +26,17 @@ a11y/i18n), not phase issues; phase docs cite the relevant ones.
 
 ## Reality check (27 Dec 2026)
 
-Built and merged: legacy JS/SQLite API with WhatsApp OTP and public
-open-jobs endpoint (production today); Vite + React website (PR #17)
-with guest browsing, OTP modal and worker/employer flows on the legacy
-API; Flutter screens (PR #16, partial, labelled placeholders);
-Phase 1 TypeScript v2 API + PostgreSQL/PostGIS foundation (PR #19,
-health + guest jobs, not wired to production). In progress: Phase 1
-finish (API CI on `main`, PostGIS integration proof, production
-wiring/cutover) and Phase 2 v2 auth. Not started: v2 core domain
-(Phase 3), FCM/Play launch (Phase 6). Known gaps are tracked in
-[backlog.md](backlog.md) — CI workflows permission, Android signing
-suspect, OTP real-send setup (owner step), messaging/notifications/
-earnings stubs.
+Built and merged: legacy JS/SQLite API still serving production;
+Vite + React website (PR #17) using the legacy API; v2 TypeScript API
+with PostGIS guest jobs (PR #19), OTP/JWT (PR #22), profile read/update
+(PR #26), and API boundary hardening (PR #28); Flutter UI extension
+(PR #27) with v2 guest jobs and OTP. The mobile profile, applications
+and employer actions remain local stubs. In progress: Phase 1 CI and
+PostGIS proof, followed by separate v2 production cutover work; Phase 3
+core domain beyond profile. Phase 2 auth code is merged, while real
+WhatsApp sender setup remains an owner step. Known gaps are tracked in
+[backlog.md](backlog.md), including missing API CI, unverified PostGIS
+integration, Android signing secret handling, and mobile stubs.
 
 Biggest product risk is not code: a location marketplace needs density.
 Launch in one city/area, seed employers before workers, and measure
