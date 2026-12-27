@@ -1,4 +1,4 @@
-# Part-Timers â€“ part-time work board (phone-OTP login)
+# Part-Timers – part-time work board (phone-OTP login)
 
 Node.js + SQLite + WhatsApp Cloud API OTP. Workers and recruiters log in with a phone number; anyone can post work or apply.
 Poster phone numbers are shown only to workers who applied; applicant phones only to the poster (enforced on the server).
@@ -41,17 +41,13 @@ Phase 2 auth: `POST /api/v1/auth/otp/request`, `POST /api/v1/auth/otp/verify`,
 Guest responses never include phone numbers or exact locations; distance is
 approximate. Applications/hiring is Phase 3.
 
-Phase 3 profile slice: authenticated `GET /api/v1/profile/me` and
-`PATCH /api/v1/profile/me` read or update the signed-in user's display name
-and area. The profile API does not accept role or phone changes.
-
 Phase 2 auth notes: WhatsApp OTP only (template `part_timers_otp`, env
 `WHATSAPP_*` above). Codes are 6 digits, HMAC-hashed at rest, 5-minute expiry,
 5 attempts, 30-second resend cooldown, capped per phone (5/hour, 10/day) and
 per IP (20/hour). Sessions are a 15-minute JWT access token plus a rotating
 30-day refresh token (hashed at rest, reuse revokes the token family).
 Production requires `DATABASE_URL` and `JWT_SECRET` (min 32 chars) and fails
-closed without WhatsApp config â€” no console fallback. In development without
+closed without WhatsApp config — no console fallback. In development without
 WhatsApp config the code is printed to the server console (masked phone).
 The legacy web client still uses the old `/api/otp/*` endpoints until the v2
 cutover PR; repointing it is a documented follow-up, not done here.
@@ -59,3 +55,6 @@ cutover PR; repointing it is a documented follow-up, not done here.
 Checks: `npm run lint`, `npm run typecheck`, `npm test` (integration tests
 run only when `TEST_DATABASE_URL` points at a real PostgreSQL/PostGIS).
 
+Phase 3 profile slice: authenticated `GET /api/v1/profile/me` and
+`PATCH /api/v1/profile/me` read or update the signed-in user's display name
+and area. The profile API does not accept role or phone changes.
