@@ -141,6 +141,11 @@ export class AuthService {
     if (record) await this.options.repository.revokeRefreshToken(record.id);
   }
 
+  /** Issue a fresh session (new token family), e.g. after passkey login. */
+  async issueSessionForUser(user: AuthUser): Promise<SessionTokens> {
+    return this.issueSession(user, randomUUID());
+  }
+
   private async issueSession(user: AuthUser, familyId: string): Promise<SessionTokens> {
     const refreshToken = newRefreshToken();
     await this.options.repository.createRefreshToken({

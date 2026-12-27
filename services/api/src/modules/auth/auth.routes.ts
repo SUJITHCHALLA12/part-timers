@@ -12,12 +12,12 @@ const verifySchema = z.object({
 });
 const refreshSchema = z.object({ refresh_token: z.string().min(20).max(512) });
 
-function publicUser(user: AuthUser) {
+export function publicUser(user: AuthUser) {
   // Never return phone numbers in API responses.
   return { id: user.id, role: user.role, display_name: user.displayName, area: user.area };
 }
 
-function sessionBody(session: SessionTokens) {
+export function sessionBody(session: SessionTokens) {
   return {
     access_token: session.accessToken,
     refresh_token: session.refreshToken,

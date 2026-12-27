@@ -19,6 +19,9 @@ import { PgProfilesRepository, type ProfilesRepository } from "./modules/profile
 import { profilesRouter } from "./modules/profiles/profiles.routes";
 import { PgApplicationsRepository, type ApplicationsRepository } from "./modules/applications/applications.repository";
 import { applicationsRouter } from "./modules/applications/applications.routes";
+import { PgPasskeyRepository, type PasskeyRepository } from "./modules/auth/passkey.repository";
+import { passkeyRouter } from "./modules/auth/passkey.routes";
+import { PasskeyService, type WebAuthnLib } from "./modules/auth/passkey.service";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
@@ -26,6 +29,8 @@ export interface AppDeps {
   ipIntelProvider?: IpIntelProvider;
   profilesRepository?: ProfilesRepository;
   applicationsRepository?: ApplicationsRepository;
+  passkeyRepository?: PasskeyRepository;
+  webAuthnLib?: WebAuthnLib;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -65,6 +70,19 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
       })
     : undefined;
   app.use("/api/v1", authRouter(authService, authRepository, jwtSecret ?? ""));
+  const passkeyRepository = deps.passkeyRepository ?? (config.databaseUrl
+    ? new PgPasskeyRepository(getPool(config.databaseUrl))
+    : undefined);
+  const passkeyService = passkeyRepository && authRepository && authService && config.webauthn
+    ? new PasskeyService({
+        repository: passkeyRepository,
+        config: config.webauthn,
+        getUserById: (id) => authRepository.getUserById(id),
+        issueSession: (user) => authService.issueSessionForUser(user),
+        lib: deps.webAuthnLib
+      })
+    : undefined;
+  app.use("/api/v1", passkeyRouter(passkeyService, authRepository, jwtSecret ?? ""));
   const profilesRepository = deps.profilesRepository ?? (config.databaseUrl
     ? new PgProfilesRepository(getPool(config.databaseUrl))
     : undefined);
