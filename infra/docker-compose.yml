@@ -1,22 +1,22 @@
-# Local development only: PostgreSQL 16 + PostGIS for the Phase 1 API.
-# Start: docker compose -f infra/docker-compose.yml up -d
-# Then:  cd services/api && DATABASE_URL=postgres://part_timers:part_timers_dev@localhost:5432/part_timers npm run migrate && DATABASE_URL=postgres://part_timers:part_timers_dev@localhost:5432/part_timers npm run seed
+# Local development only: PostgreSQL 16 + PostGIS for the v2 API.
 services:
   db:
     image: postgis/postgis:16-3.4
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: part_timers
-      POSTGRES_PASSWORD: part_timers_dev
-      POSTGRES_DB: part_timers
+      POSTGRES_USER: ${POSTGRES_USER:-part_timers}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-part_timers_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-part_timers}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - part_timers_db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U part_timers -d part_timers"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
+      start_period: 10s
 
 volumes:
   part_timers_db:
