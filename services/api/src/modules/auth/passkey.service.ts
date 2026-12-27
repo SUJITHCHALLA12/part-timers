@@ -9,7 +9,7 @@ import {
 import type { WebAuthnConfig } from "../../config";
 import { ApiError } from "../../errors";
 import type { AuthUser } from "./auth.repository";
-import type { SessionTokens } from "./auth.service";
+import type { LoginResult } from "./auth.service";
 import type { PasskeyCredential, PasskeyRepository } from "./passkey.repository";
 
 export const PASSKEY_CHALLENGE_TTL_SECONDS = 5 * 60;
@@ -32,7 +32,7 @@ export interface PasskeyServiceOptions {
   repository: PasskeyRepository;
   config: WebAuthnConfig;
   getUserById: (id: string) => Promise<AuthUser | null>;
-  issueSession: (user: AuthUser) => Promise<SessionTokens>;
+  issueSession: (user: AuthUser) => Promise<LoginResult>;
   lib?: WebAuthnLib;
   now?: () => Date;
 }
@@ -86,7 +86,9 @@ export class PasskeyService {
       })),
       authenticatorSelection: {
         residentKey: "preferred",
-        userVerification: "preferred"
+        // Passkey creation/login use the device screen lock or biometric;
+        // no OTP is involved in the passkey flow.
+        userVerification: "required"
       }
     });
     const challengeId = await this.storeChallenge(user.id, "registration", options.challenge);
@@ -111,7 +113,7 @@ export class PasskeyService {
         expectedChallenge: challenge.challenge,
         expectedOrigin: origins,
         expectedRPID: rpId,
-        requireUserVerification: false
+        requireUserVerification: true
       });
     } catch {
       throw invalid();
@@ -143,7 +145,7 @@ export class PasskeyService {
       rpID: rpId,
       // Discoverable credentials: the device offers the user's passkey.
       allowCredentials: [],
-      userVerification: "preferred"
+      userVerification: "required"
     });
     const challengeId = await this.storeChallenge(null, "authentication", options.challenge);
     return { challenge_id: challengeId, options };
@@ -152,7 +154,7 @@ export class PasskeyService {
   async verifyLogin(
     challengeId: string,
     response: AuthenticationResponseJSON
-  ): Promise<SessionTokens> {
+  ): Promise<LoginResult> {
     const { rpId, origins } = this.requireConfigured();
     const challenge = await this.options.repository.consumeChallenge({
       id: challengeId, type: "authentication", userId: null, now: this.now()
@@ -174,7 +176,7 @@ export class PasskeyService {
           counter: credential.counter,
           transports: credential.transports as never
         },
-        requireUserVerification: false
+        requireUserVerification: true
       });
     } catch {
       throw invalid();

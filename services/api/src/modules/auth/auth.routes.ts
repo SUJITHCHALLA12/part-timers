@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ApiError } from "../../errors";
 import type { AuthRepository, AuthUser } from "./auth.repository";
 import { requireAuth } from "./auth.middleware";
-import type { AuthService, SessionTokens } from "./auth.service";
+import type { AuthService, LoginResult, SessionTokens } from "./auth.service";
 
 const requestSchema = z.object({ phone: z.string().trim().min(10).max(16) });
 const verifySchema = z.object({
@@ -15,6 +15,18 @@ const refreshSchema = z.object({ refresh_token: z.string().min(20).max(512) });
 export function publicUser(user: AuthUser) {
   // Never return phone numbers in API responses.
   return { id: user.id, role: user.role, display_name: user.displayName, area: user.area };
+}
+
+export function loginBody(result: LoginResult) {
+  if ("mfaRequired" in result) {
+    return {
+      mfa_required: true,
+      mfa_token: result.mfaToken,
+      expires_in_seconds: result.expiresInSeconds,
+      user: publicUser(result.user)
+    };
+  }
+  return sessionBody(result);
 }
 
 export function sessionBody(session: SessionTokens) {
@@ -53,7 +65,7 @@ export function authRouter(
     try {
       const body = verifySchema.parse(req.body);
       if (!service) throw unavailable();
-      res.json(sessionBody(await service.verifyOtp(body.phone, body.code)));
+      res.json(loginBody(await service.verifyOtp(body.phone, body.code)));
     } catch (err) { next(err); }
   });
 

@@ -5,7 +5,8 @@ import { normalizeIndianMobile } from "./phone";
 import type { OtpSender } from "./sender";
 import {
   ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_DAYS, hashRefreshToken,
-  hashWithSecret, hashesEqual, newOtpCode, newRefreshToken, signAccessToken
+  hashWithSecret, hashesEqual, MFA_TOKEN_TTL_SECONDS, newOtpCode,
+  newRefreshToken, signAccessToken, signMfaToken
 } from "./tokens";
 
 export const OTP_TTL_SECONDS = 5 * 60;
@@ -14,6 +15,15 @@ export const OTP_RESEND_COOLDOWN_SECONDS = 30;
 export const OTP_MAX_PER_PHONE_HOUR = 5;
 export const OTP_MAX_PER_PHONE_DAY = 10;
 export const OTP_MAX_PER_IP_HOUR = 20;
+
+export interface MfaRequired {
+  mfaRequired: true;
+  mfaToken: string;
+  expiresInSeconds: number;
+  user: AuthUser;
+}
+
+export type LoginResult = SessionTokens | MfaRequired;
 
 export interface SessionTokens {
   accessToken: string;
@@ -33,6 +43,12 @@ const GENERIC_OTP_MESSAGE = "If this number can receive WhatsApp messages, a cod
 
 export class AuthService {
   private now: () => Date;
+  private totpEnabled: ((userId: string) => Promise<boolean>) | null = null;
+
+  /** Wire the TOTP gate after construction (avoids a service cycle). */
+  setTotpGate(fn: (userId: string) => Promise<boolean>): void {
+    this.totpEnabled = fn;
+  }
 
   constructor(private options: AuthServiceOptions) {
     this.now = options.now ?? (() => new Date());
@@ -96,7 +112,7 @@ export class AuthService {
     };
   }
 
-  async verifyOtp(rawPhone: string, code: string): Promise<SessionTokens> {
+  async verifyOtp(rawPhone: string, code: string): Promise<LoginResult> {
     const phone = normalizeIndianMobile(rawPhone);
     if (!phone || !/^\d{6}$/.test(code)) {
       throw new ApiError(400, "VALIDATION_ERROR", "Enter the 6-digit code sent to your phone");
@@ -113,7 +129,7 @@ export class AuthService {
     }
     await repo.consumeOtpChallenge(challenge.id);
     const user = await repo.upsertUserByPhone(phone);
-    return this.issueSession(user, randomUUID());
+    return this.issueSessionForUser(user);
   }
 
   async refresh(refreshToken: string): Promise<SessionTokens> {
@@ -141,8 +157,25 @@ export class AuthService {
     if (record) await this.options.repository.revokeRefreshToken(record.id);
   }
 
-  /** Issue a fresh session (new token family), e.g. after passkey login. */
-  async issueSessionForUser(user: AuthUser): Promise<SessionTokens> {
+  /**
+   * Issue a fresh session after a first factor (OTP or passkey). When the
+   * user has TOTP enabled, return a short-lived scoped MFA token instead;
+   * the full session is issued only after POST /auth/totp/verify.
+   */
+  async issueSessionForUser(user: AuthUser): Promise<LoginResult> {
+    if (this.totpEnabled && await this.totpEnabled(user.id)) {
+      return {
+        mfaRequired: true,
+        mfaToken: signMfaToken(user, this.options.jwtSecret),
+        expiresInSeconds: MFA_TOKEN_TTL_SECONDS,
+        user
+      };
+    }
+    return this.issueSession(user, randomUUID());
+  }
+
+  /** Full session after the second factor has been verified. */
+  async issueFullSession(user: AuthUser): Promise<SessionTokens> {
     return this.issueSession(user, randomUUID());
   }
 

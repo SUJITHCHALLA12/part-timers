@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ApiError } from "../../errors";
 import type { AuthRepository } from "./auth.repository";
 import { requireAuth } from "./auth.middleware";
-import { sessionBody } from "./auth.routes";
+import { loginBody } from "./auth.routes";
 import type { PasskeyCredential } from "./passkey.repository";
 import type { PasskeyService } from "./passkey.service";
 
@@ -83,7 +83,7 @@ export function passkeyRouter(
       const body = loginVerifySchema.parse(req.body);
       if (!service) throw unavailable();
       const session = await service.verifyLogin(body.challenge_id, body.response as never);
-      res.json(sessionBody(session));
+      res.json(loginBody(session));
     } catch (err) { next(err); }
   });
 
