@@ -12,8 +12,8 @@ each phase doc below is self-contained enough to execute from its issue.
 | 0 | [phase-0-monorepo.md](phase-0-monorepo.md) | ~70% — in progress | root `/web` gone, PostGIS compose, API tests exist; API CI not on `main` yet | Clean monorepo, tooling, tests, CI |
 | 1 | [phase-1-backend.md](phase-1-backend.md) | ~85% — merged, finishing | PR #19 (`3e5b622`); CI/PostGIS proof + prod wiring pending, in progress | TypeScript API + Postgres/PostGIS |
 | 2 | [phase-2-auth.md](phase-2-auth.md) | merged; owner setup pending | PR #22 — WhatsApp OTP + rotating JWT sessions merged; real-send setup remains an owner step | WhatsApp OTP + JWT sessions |
-| 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | in progress | authenticated profile read/update is the first v2 slice; jobs and applications remain | Users, jobs, applications, hiring |
-| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | partial | PR #27 adds v2 guest jobs and OTP; location filtering and real application flow remain | Worker app: nearby feed, apply |
+| 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | in progress | PR #31 adds apply/withdraw; current slice adds worker history and mobile wiring; employer job writes and hiring remain | Users, jobs, applications, hiring |
+| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | partial | PR #27 adds guest jobs and OTP; current slice wires apply/history/withdraw; profile and location discovery remain | Worker app: nearby feed, apply |
 | 5 | [phase-5-employer.md](phase-5-employer.md) | ~25% — partial | web/mobile post-job on legacy API | Employer post/review/hire/rate |
 | 6 | [phase-6-launch.md](phase-6-launch.md) | ~5% — not started | Android APK workflow exists; signing suspect open | FCM, ratings polish, Play Store |
 
@@ -30,10 +30,9 @@ Built and merged: legacy JS/SQLite API still serving production;
 Vite + React website (PR #17) using the legacy API; v2 TypeScript API
 with PostGIS guest jobs (PR #19), OTP/JWT (PR #22), profile read/update
 (PR #26), and API boundary hardening (PR #28); Flutter UI extension
-(PR #27) with v2 guest jobs and OTP. The mobile profile, applications
-and employer actions remain local stubs. In progress: Phase 1 CI and
+(PR #27) with v2 guest jobs and OTP. Mobile application submission, history, and withdrawal are wired in the current worker slice; profile and employer actions remain local stubs. In progress: Phase 1 CI and
 PostGIS proof, followed by separate v2 production cutover work; Phase 3
-core domain beyond profile. Phase 2 auth code is merged, while real
+core domain beyond worker applications. Phase 2 auth code is merged, while real
 WhatsApp sender setup remains an owner step. Known gaps are tracked in
 [backlog.md](backlog.md), including missing API CI, unverified PostGIS
 integration, Android signing secret handling, and mobile stubs.
