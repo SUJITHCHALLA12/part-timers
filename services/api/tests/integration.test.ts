@@ -291,4 +291,73 @@ describeDb("postgres/postgis integration", () => {
       await pool.end();
     }
   });
+  it("employer can create a job with PostGIS coordinates in longitude-latitude order", async () => {
+    const pool = new Pool({ connectionString: url });
+    const employerId = randomUUID();
+    const phone = `+919${randomUUID().replace(/\\D/g, "").slice(0, 9)}`;
+    const jwtSecret = "employer-job-create-integration-secret";
+    const token = signAccessToken({
+      id: employerId, role: "employer", displayName: "Local Shop", area: "Central"
+    }, jwtSecret);
+    let createdJobId: string | undefined;
+    try {
+      await pool.query(
+        "INSERT INTO users (id, phone_e164, role) VALUES ($1, $2, 'employer')",
+        [employerId, phone]
+      );
+      const app = createApp(
+        { nodeEnv: "test", port: 3000, corsOrigins: [], databaseUrl: url, jwtSecret },
+        undefined,
+        { employerJobsRepository: new PgJobsRepository(pool) }
+      );
+      const response = await request(app).post("/api/v1/jobs")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          title: "Evening stock helper",
+          category: "retail",
+          description: "Restock shelves and help at the counter.",
+          pay_amount_paise: 25000,
+          pay_period: "hour",
+          area: "Central",
+          lat: 14.91,
+          lng: 78.013,
+          starts_at: "2026-12-28T12:00:00.000Z",
+          ends_at: "2026-12-28T16:00:00.000Z",
+          headcount: 2
+        });
+
+      expect(response.status).toBe(201);
+      const job = response.body.data;
+      createdJobId = job.id;
+      expect(job).toMatchObject({
+        title: "Evening stock helper",
+        pay_amount_paise: 25000,
+        pay_period: "hour",
+        area: "Central",
+        headcount: 2,
+        status: "open"
+      });
+      for (const privateField of ["employer_id", "location", "lat", "lng"]) {
+        expect(job).not.toHaveProperty(privateField);
+      }
+
+      const stored = await pool.query(
+        "SELECT ST_X(location::geometry) AS lng, ST_Y(location::geometry) AS lat FROM jobs WHERE id = $1",
+        [createdJobId]
+      );
+      expect(Number(stored.rows[0].lng)).toBeCloseTo(78.013, 5);
+      expect(Number(stored.rows[0].lat)).toBeCloseTo(14.91, 5);
+
+      const publicJobs = await new PgJobsRepository(pool).listGuestJobs({
+        lat: 14.91, lng: 78.013, radiusM: 5000, limit: 50
+      });
+      expect(publicJobs.jobs.some((candidate) => candidate.id === createdJobId)).toBe(true);
+    } finally {
+      if (createdJobId) await pool.query("DELETE FROM jobs WHERE id = $1", [createdJobId]);
+      await pool.query("DELETE FROM users WHERE id = $1", [employerId]);
+      await pool.end();
+    }
+  });
+
+
 });
