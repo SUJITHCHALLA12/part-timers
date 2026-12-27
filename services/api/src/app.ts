@@ -1,6 +1,6 @@
 import cors from "cors";
 import express, { type Express } from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import type { Config } from "./config";
 import { getPool } from "./db";
@@ -9,8 +9,17 @@ import { requestContext } from "./middleware";
 import { healthRouter } from "./modules/health/health.routes";
 import { PgJobsRepository, type JobsRepository } from "./modules/jobs/jobs.repository";
 import { jobsRouter } from "./modules/jobs/jobs.routes";
+import { PgAuthRepository, type AuthRepository } from "./modules/auth/auth.repository";
+import { authRouter } from "./modules/auth/auth.routes";
+import { AuthService } from "./modules/auth/auth.service";
+import { createOtpSender, type OtpSender } from "./modules/auth/sender";
 
-export function createApp(config: Config, jobsRepository?: JobsRepository): Express {
+export interface AppDeps {
+  authRepository?: AuthRepository;
+  otpSender?: OtpSender | null;
+}
+
+export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
   const app = express();
   app.disable("x-powered-by");
   app.use(helmet());
@@ -26,6 +35,22 @@ export function createApp(config: Config, jobsRepository?: JobsRepository): Expr
     : undefined);
   app.use("/api/v1", healthRouter(config));
   app.use("/api/v1", jobsRouter(repository));
+
+  const authRepository = deps.authRepository ?? (config.databaseUrl
+    ? new PgAuthRepository(getPool(config.databaseUrl))
+    : undefined);
+  // Production loadConfig requires JWT_SECRET; the dev fallback only ever
+  // applies outside production so local sign-in works without setup.
+  const jwtSecret = config.jwtSecret ??
+    (config.nodeEnv === "production" ? undefined : "dev-only-insecure-secret-do-not-use-in-prod");
+  const authService = authRepository && jwtSecret
+    ? new AuthService({
+        repository: authRepository,
+        sender: deps.otpSender !== undefined ? deps.otpSender : createOtpSender(config),
+        jwtSecret
+      })
+    : undefined;
+  app.use("/api/v1", authRouter(authService, authRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;
