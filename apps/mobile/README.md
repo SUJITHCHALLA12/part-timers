@@ -1,24 +1,29 @@
 # Part-Timers Mobile (Flutter)
 
-Flutter starter app for Part-Timers, connecting part-time workers with individuals and businesses across India. The screens are currently UI stubs; they do not call the API.
+Flutter app for Part-Timers, wired to the legacy API (PR #16/#18).
 
 ## Structure
 
-- `lib/main.dart` - app entry point
-- `lib/app/router.dart` - go_router routes
-- `lib/core/api_client.dart` - HTTP client foundation for the existing backend API (JWT bearer auth)
-- `lib/features/auth/` - login, register and OTP stub screens
-- `lib/features/worker/` - job list, job detail and my applications stub screens
-- `lib/features/employer/` - post job, my jobs and applicants stub screens
-- `lib/features/profile/` - profile stub screen
-- `test/app_boots_test.dart` - smoke test that the app boots
+- `lib/main.dart` - entry point, 5-tab shell (Home/Jobs/Applications/Messages/Profile)
+- `lib/screens/` - home, jobs, job detail, applications, messages, profile, post-a-job, login
+- `lib/services/api_client.dart` - only file touching HTTP/token; secure token storage
+- `lib/data/`, `lib/widgets/`, `lib/theme.dart` - models, shared widgets, theme
+- `test/app_boots_test.dart` - smoke test that the app boots to the tab shell
 
 ## Run
 
 ```sh
 flutter pub get
-flutter run --dart-define=API_BASE_URL=https://your-backend.example.com
+flutter run
+flutter analyze --no-fatal-infos
 flutter test
 ```
 
-The existing API is the legacy SQLite service, not the planned v2 API. Its auth endpoints are `/api/otp/send` and `/api/otp/verify`; the current mobile screens do not yet implement that flow. Never commit secrets; pass the API base URL via `--dart-define`. The default URL is configured for an Android emulator; use your machine's LAN address for a physical device.
+Default API base is `https://part-timers.vercel.app`; override with
+`--dart-define=API_BASE_URL=http://<host>:3000` for local dev.
+Mock data only with `--dart-define=USE_MOCK=true`.
+
+## Placeholders (no API yet)
+
+Earnings, offers and messaging are placeholder UI. Nearby jobs are not
+location-filtered yet. Never commit secrets.

@@ -1,5 +1,7 @@
 # Phase 1 — Backend foundation
 
+Status 27 Dec 2026: code merged PR #19; acceptance pending CI PostGIS green + audit.
+
 Issue: #3. Depends on: Phase 0. Blocks: Phases 2-6.
 
 ## Goal

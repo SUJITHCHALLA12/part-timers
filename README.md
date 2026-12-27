@@ -36,15 +36,22 @@ In short: if the job needs a person to physically be there, Part-Timers is the p
 
 ## Current code
 
-- `services/api` contains the Node.js/Express API with SQLite storage and optional WhatsApp OTP.
-- `apps/web` contains the vanilla HTML/JavaScript client served by the API.
-- `apps/mobile` contains a Flutter starter app; its screens are currently UI stubs and are not connected to the API.
+Status at 27 Dec 2026 (PRs #16-#19 merged):
 
-The current API is the legacy MVP implementation. It does not yet use the planned TypeScript, PostgreSQL, or PostGIS stack.
+| Part | Built | Stubbed / planned |
+|---|---|---|
+| Legacy API (`services/api/server.js`) | Express + SQLite, WhatsApp OTP, guest jobs, apply/post flows; serves production on Vercel | Ephemeral DB; hosted Postgres pending |
+| Web (`apps/web`) | React + Vite landing, `account.html` signed-in app | Full pre/post-login dashboards; testimonials placeholder |
+| Mobile (`apps/mobile`) | Flutter screens wired to legacy API, OTP login, signed APK workflow | Earnings/offers/messages placeholders; nearby not location-filtered |
+| v2 API (`services/api/src/`) | TypeScript Express, PostgreSQL/PostGIS, health + guest jobs, Jest tests | Not production-wired; auth and core domain are Phases 2-3 |
+
+Live: https://part-timers.vercel.app/ ·
+APK: https://github.com/SUJITHCHALLA12/part-timers/releases/download/v0.1.0/part-timers-v0.1.0.apk
+Phase plan: [`docs/implementation/`](docs/implementation/README.md)
 
 ## v2 plan
 
-v2 rebuilds Part-Timers as a proper mobile-first product:
+v2 rebuilds the backend as a proper mobile-first product (Phase 1 merged, not yet production-wired):
 
 - **App:** Flutter (single codebase, Android first)
 - **Backend:** Node.js with Express

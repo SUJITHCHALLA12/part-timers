@@ -20,18 +20,15 @@ each phase doc below is self-contained enough to execute from its issue.
 Epic: issue #1. Phases are sequential; do not start a phase whose
 dependencies are unmerged. One branch and one small PR per change.
 
-## Reality check (Dec 2026)
+## Reality check (27 Dec 2026)
 
-Built: legacy JS/SQLite API with WhatsApp OTP module and a public open-jobs
-endpoint; vanilla web landing with search, categories, featured jobs and an
-OTP modal (PR #11, manual testing only). Stub: Flutter app screens, not
-wired to any API. Planned: everything in Phases 1-6. Broken/conflicting:
-duplicate web copy at repo-root `/web` (#9), mobile stub presented like an
-app (#10), older docs naming Firebase/Twilio OTP (superseded: WhatsApp
-only), no automated tests, SQLite cannot do radius search at scale.
-Restructure = Phase 0 cleanup first, freeze web features, rebuild the
-backend properly in Phase 1 instead of patching the MVP, and keep the MVP
-running until the v2 API can replace it behind the same routes.
+Built: legacy JS/SQLite API (production, ephemeral DB), React web landing +
+account (PR #17/#18), Flutter mobile wired to legacy API (PR #16/#18),
+v2 TypeScript/PostGIS foundation with health + guest jobs (PR #19, not
+production-wired). Stubbed: mobile earnings/offers/messages, web
+testimonials/dashboards. Planned: Phase 2 auth and Phase 3 core on v2,
+hosted Postgres, OTP production config, Play Store launch (Phase 6).
+Keep the MVP running until v2 can replace it behind the same routes.
 
 Biggest product risk is not code: a location marketplace needs density.
 Launch in one city/area, seed employers before workers, and measure
@@ -85,8 +82,8 @@ hire, only to the two parties.
   place, headcount); applicant list sorts by distance/rating/availability
   with one-tap shortlist/hire. Same app, role switch — not a second app.
 - Website: discovery and trust. Guest browsing with search/categories/
-  featured jobs (as in PR #11); sign in only to act. No sign-up wall.
-  Freeze features until Phase 6 decides keep vs rebuild.
+  featured jobs (React, PR #17); sign in only to act. No sign-up wall.
+  Dashboard iteration pending owner approval.
 - API: predictable REST, snake_case fields, ISO-8601 UTC times, money in
   paise, stable error codes clients can map to localised messages.
 - Every screen ships loading, empty and error states. Empty nearby feed
@@ -95,7 +92,7 @@ hire, only to the two parties.
 ## Decisions (recommended defaults; record changes in docs/)
 
 1. One app with worker/employer role switch — yes.
-2. Web frozen until Phase 6 — yes; bug/privacy fixes only.
+2. Web rebuilt in React (PR #17), not frozen; dashboards pending approval.
 3. Replace SQLite MVP in Phase 1, keep routes compatible where sane — yes.
 4. Launch geography: one city/area first (owner to choose which).
 5. OTP provider: Meta WhatsApp Cloud API direct; no Twilio/Firebase Auth.

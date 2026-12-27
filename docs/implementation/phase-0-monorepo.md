@@ -1,5 +1,7 @@
 # Phase 0 — Monorepo setup and cleanup
 
+Status 27 Dec 2026: mostly done; CI workflow added in docs-ci PR, fresh-clone check pending.
+
 Issues: #2 (setup), #9 (duplicate web), #10 (mobile stub labelling).
 Depends on: nothing. Blocks: every later phase.
 

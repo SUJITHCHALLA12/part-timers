@@ -20,23 +20,28 @@ Part-Timers is for it. Distance and location are first-class in every feature.
 Target: a scalable Google Play Store Android app (Flutter, Android first)
 plus a website, sharing one backend API.
 
-## 2. Current status (verified on `main`, Dec 2026 — do not overstate)
+## 2. Current status (verified on `main`, 27 Dec 2026 — do not overstate)
 
-- `services/api` — legacy MVP: Node/Express (JavaScript), SQLite
-  (better-sqlite3), optional WhatsApp OTP (`whatsapp.js`), serves the web
-  client. Public open-jobs endpoint for guest browsing (no phone fields).
-  It does NOT yet use TypeScript or PostgreSQL/PostGIS.
-- `apps/web` — vanilla HTML/CSS/JS landing page (search, category chips,
-  featured jobs, OTP modal; merged in PR #11). Keep and freeze feature work
-  here until the v2 API exists; fix only bugs/privacy issues.
-- `apps/mobile` — Flutter starter. Screens are UI stubs, NOT wired to any
-  API (issue #10). Never describe it as a working app.
-- `docs/` — planning docs. `infra/` — infrastructure (verify contents
-  before assuming anything about it).
-- No automated test suite exists yet. Claims in old PRs were manual checks.
-- Known defects: a stale duplicate of the web app at repo-root `/web`
-  (issue #9 — remove it, `apps/web` is canonical); contradictory OTP notes
-  in older docs (resolved by section 3 below).
+- Legacy API (`services/api/server.js`): Node/Express JavaScript, SQLite
+  (better-sqlite3), WhatsApp OTP, serves production via Vercel serverless.
+  DB is ephemeral on serverless; hosted Postgres is still pending.
+- Web (`apps/web`): React + Vite landing and `account.html` signed-in app
+  (PR #17, account fix PR #18). NOT frozen. Website iteration with full
+  pre/post-login dashboards is pending owner approval; testimonials are
+  placeholder.
+- Mobile (`apps/mobile`): Flutter screens wired to the legacy API
+  (PR #16, API default fix PR #18): 5-tab shell, jobs, apply, applications,
+  profile, post-a-job, phone/WhatsApp OTP login, secure token storage.
+  Earnings, offers and messages are placeholders (no API); nearby jobs are
+  not location-filtered yet. Signed APK/AAB workflow exists.
+- v2 API (`services/api/src/`): TypeScript Express + PostgreSQL/PostGIS
+  foundation (PR #19) — health and guest jobs only, NOT production-wired.
+  Auth (Phase 2) and core domain (Phase 3) are not built on v2 yet.
+- Tests: Jest API unit tests, Flutter boot test. PostGIS integration tests
+  need `TEST_DATABASE_URL` and a CI run (CI workflow in this PR).
+- Actual mobile stack: `http`, `flutter_secure_storage`,
+  `connectivity_plus`, ad-hoc navigation. Riverpod/dio/go_router in
+  section 10 are a Phase 4 migration decision, not current code.
 
 Rule: state what is built, stubbed and planned separately. Never invent
 users, metrics, features, versions or prices.
@@ -46,7 +51,7 @@ users, metrics, features, versions or prices.
 | Layer | Choice |
 |---|---|
 | Mobile | Flutter (stable), Android first, Play Store target |
-| Web | Existing vanilla client for now; rebuild decision in Phase 6 |
+| Web | React + Vite (PR #17); dashboard iteration pending approval |
 | API | Node.js + Express; TypeScript from Phase 1 |
 | Database | PostgreSQL + PostGIS (nearby/radius search) from Phase 1 |
 | Auth | WhatsApp OTP via Meta WhatsApp Cloud API; JWT sessions |
@@ -63,9 +68,9 @@ in India — rate-limit and cap OTP sends per number/IP.
 
 ## 4. Repository layout
 
-- `apps/mobile` — Flutter app (feature-first under `lib/features`)
+- `apps/mobile` — Flutter app (`lib/screens`, `lib/services`, `lib/data`, `lib/widgets`)
 - `apps/web` — website client (canonical; no root-level copy)
-- `services/api` — Express API (one module per domain)
+- `services/api` — legacy JS API (`server.js`) + v2 TypeScript API (`src/`)
 - `services/api/migrations` — numbered SQL files; never edit an applied
   migration, add a new one
 - `infra` — local/dev infrastructure (e.g. Postgres/PostGIS compose)
@@ -123,15 +128,14 @@ in India — rate-limit and cap OTP sends per number/IP.
 ## 9. Where to start
 
 Epic: issue #1. Phases: #2 (0), #3 (1), #4 (2), #5 (3), #6 (4), #7 (5),
-#8 (6). Bugs: #9 (duplicate `/web`), #10 (mobile stub). Read
-`docs/implementation/README.md`, then your phase doc, then code.
+#8 (6). Read `docs/implementation/README.md`, then your phase doc, then code.
 ## 10. Technical conventions (pinned; carry over from earlier AGENTS.md)
 
 - Versions: Node 20 LTS, PostgreSQL 16 + PostGIS, Flutter stable.
-  Mobile state: Riverpod; HTTP: dio; routing: go_router; location:
-  geolocator; maps only if a later decision adds them (Phase 4 is
-  list-first). API validation: Zod; tests: Jest + supertest (API),
-  flutter test (mobile). New dependencies still need PR justification.
+  Mobile today: `http`, `flutter_secure_storage`, `connectivity_plus`,
+  ad-hoc navigation. Riverpod/dio/go_router/geolocator are a Phase 4
+  migration decision, not current code. API validation: Zod; tests:
+  Jest (API), flutter test (mobile). New dependencies need PR justification.
 - Geography: locations are `geography(Point,4326)` with a GiST index;
   nearby search uses `ST_DWithin`, ordering `ST_Distance`; distances
   returned in metres and rounded before display.
