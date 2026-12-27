@@ -127,7 +127,43 @@ describe("phase 1 api", () => {
     expect(invalidId.body.error.code).toBe("VALIDATION_ERROR");
   });
 
-  it("job creation requires employer authorization and validates location and pay", async () => {
+  it("employer application routes enforce employer and hired-party authorization", async () => {
+    const secret = "employer-review-test-secret-at-least-32";
+    const app = createApp({ ...config, jwtSecret: secret }, stubRepository);
+    expect((await request(app).get(
+      "/api/v1/jobs/00000000-0000-4000-8000-000000000101/applications"
+    )).status).toBe(401);
+    expect((await request(app).get(
+      "/api/v1/applications/00000000-0000-4000-8000-000000000101/contact"
+    )).status).toBe(401);
+
+    const workerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000411",
+      role: "worker", displayName: null, area: null
+    }, secret);
+    const forbiddenList = await request(app)
+      .get("/api/v1/jobs/00000000-0000-4000-8000-000000000101/applications")
+      .set("Authorization", `Bearer ${workerToken}`);
+    expect(forbiddenList.status).toBe(403);
+
+    const forbiddenTransition = await request(app)
+      .patch("/api/v1/applications/00000000-0000-4000-8000-000000000101/status")
+      .set("Authorization", `Bearer ${workerToken}`)
+      .send({ status: "hired" });
+    expect(forbiddenTransition.status).toBe(403);
+
+    const employerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000412",
+      role: "employer", displayName: null, area: null
+    }, secret);
+    const invalidTransition = await request(app)
+      .patch("/api/v1/applications/00000000-0000-4000-8000-000000000101/status")
+      .set("Authorization", `Bearer ${employerToken}`)
+      .send({ status: "applied" });
+    expect(invalidTransition.status).toBe(400);
+    expect(invalidTransition.body.error.code).toBe("VALIDATION_ERROR");
+  });
+    it("job creation requires employer authorization and validates location and pay", async () => {
     const app = createApp({ ...config, jwtSecret: "job-create-test-secret-at-least-32-chars" }, stubRepository);
     const unauthorised = await request(app).post("/api/v1/jobs").send({});
     expect(unauthorised.status).toBe(401);
