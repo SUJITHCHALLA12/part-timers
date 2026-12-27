@@ -86,7 +86,6 @@ describeDb("postgres/postgis integration", () => {
       expect(stored.rows[0].code_hash).not.toContain(sent[0].code);
     } finally { await pool.end(); }
   });
-
   it("profile reads and updates only the authenticated user's existing profile fields", async () => {
     const pool = new Pool({ connectionString: url });
     const userId = randomUUID();
@@ -137,4 +136,3 @@ describeDb("postgres/postgis integration", () => {
     }
   });
 });
-
