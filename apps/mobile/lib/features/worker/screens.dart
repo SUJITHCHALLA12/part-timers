@@ -113,7 +113,7 @@ class _ProfileSetupState extends ConsumerState<ProfileSetupScreen> {
         const SizedBox(height: 20),
         FilledButton(
           onPressed: saving ? null : _save,
-          child: Text(saving ? 'Savingâ€¦' : 'Save profile'),
+          child: Text(saving ? 'Saving profile...' : 'Save profile'),
         ),
       ]),
     );
