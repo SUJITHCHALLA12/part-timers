@@ -95,4 +95,3 @@ describe("phase 1 api", () => {
     expect(() => loadConfig({ NODE_ENV: "production" })).toThrow(/DATABASE_URL/);
   });
 });
-
