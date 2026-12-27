@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const green = Color(0xFF0F4C3A), mint = Color(0xFFE3F5EC), orange = Color(0xFFFF8A2A), ink = Color(0xFF1F2622);
+const green = Color(0xFF065F2E), mint = Color(0xFFE3F5EC), orange = Color(0xFFF97316), ink = Color(0xFF1F2622);
 
 final appTheme = ThemeData(
   useMaterial3: true,
