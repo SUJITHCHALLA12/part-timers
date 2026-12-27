@@ -1,7 +1,15 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-const _base = String.fromEnvironment('API_V2_URL');
+/// V2 API base URL, supplied at build/run time:
+///   flutter run --dart-define=API_V2_URL=https://<api-host>
+///   flutter build apk --release --dart-define=API_V2_URL=https://<api-host>
+/// CI passes it from the API_V2_URL repository variable. There is no
+/// hard-coded production default yet: the API domain is not confirmed, and
+/// an emulator-only default (10.0.2.2) would silently break phone builds.
+/// When unset, requests fail visibly instead of hitting the wrong host.
+const apiV2Url = String.fromEnvironment('API_V2_URL');
+const apiV2Configured = apiV2Url != '';
 
 class GuestJob {
   GuestJob.fromJson(Map<String, dynamic> j)
@@ -25,11 +33,14 @@ class GuestJob {
 typedef JobQuery = ({String q, String? category});
 
 final dioProvider = Provider((_) => Dio(BaseOptions(
-    baseUrl: _base,
+    baseUrl: apiV2Url,
     connectTimeout: const Duration(seconds: 15),
     receiveTimeout: const Duration(seconds: 20))));
 
 final jobsProvider = FutureProvider.autoDispose.family<List<GuestJob>, JobQuery>((ref, query) async {
+  if (!apiV2Configured) {
+    throw StateError('API_V2_URL is not set for this build. Set the API_V2_URL repository variable (CI) or pass --dart-define=API_V2_URL=<api-host>.');
+  }
   final res = await ref.watch(dioProvider).get<Map<String, dynamic>>('/api/v1/jobs', queryParameters: {
     'limit': 50,
     if (query.q.isNotEmpty) 'q': query.q,

@@ -134,7 +134,7 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
           const Text('No phone number or exact address is shown to workers.'),
         ],
         const SizedBox(height: 16),
-        FilledButton(onPressed: _post, child: const Text('Post job')),
+        FilledButton(onPressed: _post, child: const Text('Post job (sample — not connected yet)')),
       ]),
     );
   }

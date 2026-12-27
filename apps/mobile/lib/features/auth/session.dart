@@ -75,6 +75,49 @@ class Session extends AsyncNotifier<User?> {
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 
+  Future<bool>? _refreshing;
+
+  /// Rotates the session once; concurrent 401s share the same refresh.
+  /// Returns false (and clears the session) when refresh is rejected.
+  Future<bool> _refreshOnce() {
+    return _refreshing ??= () async {
+      try {
+        final user = await _rotate();
+        if (user == null) {
+          state = const AsyncData(null);
+          return false;
+        }
+        state = AsyncData(user);
+        return true;
+      } finally {
+        _refreshing = null;
+      }
+    }();
+  }
+
+  /// Runs an authenticated request; on 401 refreshes the 15-minute access
+  /// token once and retries once. Refresh failure clears the session so
+  /// the UI routes back to sign-in.
+  Future<Response<T>> requestAuthed<T>(
+      Future<Response<T>> Function(Options options) run) async {
+    try {
+      return await run(await authenticatedOptions());
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 401) rethrow;
+      if (!await _refreshOnce()) rethrow;
+      return run(await authenticatedOptions());
+    }
+  }
+
+  Future<Response<T>> getAuthed<T>(String path) =>
+      requestAuthed((options) => _dio.get<T>(path, options: options));
+
+  Future<Response<T>> postAuthed<T>(String path, {Object? data}) =>
+      requestAuthed((options) => _dio.post<T>(path, data: data, options: options));
+
+  Future<Response<T>> patchAuthed<T>(String path, {Object? data}) =>
+      requestAuthed((options) => _dio.patch<T>(path, data: data, options: options));
+
   void updateDisplayName(String name) {
     final current = state.valueOrNull;
     if (current != null) state = AsyncData((name: name, role: current.role));
