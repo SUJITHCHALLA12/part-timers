@@ -1,4 +1,4 @@
-# Phase 3 â€” Core domain: users, jobs, applications, hiring
+# Phase 3 — Core domain: users, jobs, applications, hiring
 
 Status: in progress; legacy API already has
 jobs/apply/withdraw/my-posts/applicants to reach parity with.
@@ -53,4 +53,3 @@ KYC, search ranking beyond distance/recency/rating basics.
 State-machine edge cases (double hire, withdrawn after shortlist);
 location precision leaking through distance values (round distances);
 building for scale before one area has liquidity.
-
