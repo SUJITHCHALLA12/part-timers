@@ -13,7 +13,10 @@ const envSchema = z.object({
   WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
   WHATSAPP_API_VERSION: z.string().min(1).default("v23.0"),
   WHATSAPP_OTP_TEMPLATE: z.string().min(1).default("part_timers_otp"),
-  WHATSAPP_OTP_TEMPLATE_LANG: z.string().min(1).default("en")
+  WHATSAPP_OTP_TEMPLATE_LANG: z.string().min(1).default("en"),
+  WEBAUTHN_RP_ID: z.string().min(1).optional(),
+  WEBAUTHN_RP_NAME: z.string().min(1).default("Part-Timers"),
+  WEBAUTHN_ORIGINS: z.string().optional()
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV === "production" && !env.DATABASE_URL) {
     ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "DATABASE_URL is required in production" });
@@ -31,6 +34,12 @@ export interface WhatsAppConfig {
   otpTemplateLang: string;
 }
 
+export interface WebAuthnConfig {
+  rpId?: string;
+  rpName: string;
+  origins: string[];
+}
+
 export interface Config {
   nodeEnv: "development" | "test" | "production";
   port: number;
@@ -38,6 +47,7 @@ export interface Config {
   corsOrigins: string[];
   jwtSecret?: string;
   whatsapp?: WhatsAppConfig;
+  webauthn?: WebAuthnConfig;
   trustProxy?: boolean;
   ipIntelUrl?: string;
   ipIntelApiKey?: string;
@@ -64,10 +74,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       apiVersion: parsed.data.WHATSAPP_API_VERSION,
       otpTemplate: parsed.data.WHATSAPP_OTP_TEMPLATE,
       otpTemplateLang: parsed.data.WHATSAPP_OTP_TEMPLATE_LANG
+    },
+    webauthn: {
+      // Localhost defaults are development-only; production passkey
+      // endpoints fail closed without an explicit RP ID and origins.
+      rpId: parsed.data.WEBAUTHN_RP_ID ??
+        (parsed.data.NODE_ENV === "production" ? undefined : "localhost"),
+      rpName: parsed.data.WEBAUTHN_RP_NAME,
+      origins: parsed.data.WEBAUTHN_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean) ??
+        (parsed.data.NODE_ENV === "production"
+          ? []
+          : ["http://localhost:3000", "http://localhost:5173"])
     }
   };
 }
 
 export function isWhatsAppConfigured(config: Config): boolean {
   return Boolean(config.whatsapp?.accessToken && config.whatsapp?.phoneNumberId);
+}
+
+export function isWebAuthnConfigured(config: Config): boolean {
+  return Boolean(config.webauthn?.rpId && config.webauthn.origins.length > 0);
 }
