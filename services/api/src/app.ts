@@ -17,12 +17,15 @@ import { HttpIpIntelProvider, NullIpIntelProvider, type IpIntelProvider } from "
 import { locationRouter } from "./modules/location/location.routes";
 import { PgProfilesRepository, type ProfilesRepository } from "./modules/profiles/profiles.repository";
 import { profilesRouter } from "./modules/profiles/profiles.routes";
+import { PgApplicationsRepository, type ApplicationsRepository } from "./modules/applications/applications.repository";
+import { applicationsRouter } from "./modules/applications/applications.routes";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
   otpSender?: OtpSender | null;
   ipIntelProvider?: IpIntelProvider;
   profilesRepository?: ProfilesRepository;
+  applicationsRepository?: ApplicationsRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -66,6 +69,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgProfilesRepository(getPool(config.databaseUrl))
     : undefined);
   app.use("/api/v1", profilesRouter(profilesRepository, jwtSecret ?? ""));
+  const applicationsRepository = deps.applicationsRepository ?? (config.databaseUrl
+    ? new PgApplicationsRepository(getPool(config.databaseUrl))
+    : undefined);
+  app.use("/api/v1", applicationsRouter(applicationsRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;

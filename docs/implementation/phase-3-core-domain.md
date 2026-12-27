@@ -12,8 +12,10 @@ The marketplace loop works through the API alone: profile, post a job,
 find it nearby, apply, shortlist, hire, complete, rate.
 
 The first v2 slice adds authenticated profile reads and updates for the
-existing display name and area fields. Role changes, jobs CRUD and
-applications remain subsequent slices.
+existing display name and area fields (PR #26). The next slice adds
+worker application and withdrawal endpoints with an additive schema
+migration (PR #31). Employer shortlist/reject/hire, job writes, contact
+reveal, completion and ratings remain subsequent slices.
 
 ## Scope in
 

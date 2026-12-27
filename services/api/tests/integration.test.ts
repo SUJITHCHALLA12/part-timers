@@ -8,6 +8,7 @@ import { PgAuthRepository } from "../src/modules/auth/auth.repository";
 import { randomUUID } from "node:crypto";
 import { signAccessToken } from "../src/modules/auth/tokens";
 import { PgProfilesRepository } from "../src/modules/profiles/profiles.repository";
+import { PgApplicationsRepository } from "../src/modules/applications/applications.repository";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 const describeDb = testDatabaseUrl ? describe : describe.skip;
@@ -121,6 +122,99 @@ describeDb("postgres/postgis integration", () => {
       expect(stored.rows[0].code_hash).not.toContain(sent[0].code);
     } finally { await pool.end(); }
   });
+  it("worker can apply, withdraw and reapply; owners and closed jobs are rejected", async () => {
+    const pool = new Pool({ connectionString: url });
+    const workerId = randomUUID();
+    const ownerId = randomUUID();
+    const jobId = randomUUID();
+    const ownJobId = randomUUID();
+    const closedJobId = randomUUID();
+    const workerPhone = `+919${randomUUID().replace(/\\D/g, "").slice(0, 9)}`;
+    const ownerPhone = `+919${randomUUID().replace(/\\D/g, "").slice(0, 9)}`;
+    const jwtSecret = "applications-integration-secret-at-least-32-chars";
+    const workerToken = signAccessToken({
+      id: workerId, role: "worker", displayName: null, area: null
+    }, jwtSecret);
+    const ownerToken = signAccessToken({
+      id: ownerId, role: "both", displayName: null, area: null
+    }, jwtSecret);
+    const jobIds = [jobId, ownJobId, closedJobId];
+
+    try {
+      await pool.query(
+        `INSERT INTO users (id, phone_e164, role)
+         VALUES ($1, $2, 'worker'), ($3, $4, 'both')`,
+        [workerId, workerPhone, ownerId, ownerPhone]
+      );
+      const fixtures = [
+        { id: jobId, employerId: "00000000-0000-4000-8000-000000000001", status: "open" },
+        { id: ownJobId, employerId: ownerId, status: "open" },
+        { id: closedJobId, employerId: "00000000-0000-4000-8000-000000000001", status: "closed" }
+      ];
+      for (const [index, job] of fixtures.entries()) {
+        await pool.query(
+          `INSERT INTO jobs (id, employer_id, title, category, description, pay_amount_paise,
+                             pay_period, area, location, status)
+           VALUES ($1, $2, $3, 'test', 'application fixture', 15000, 'hour', 'Tadipatri',
+                   ST_SetSRID(ST_MakePoint(78.013 + $4 * 0.001, 14.91), 4326)::geography, $5)`,
+          [job.id, job.employerId, `Application fixture ${index}`, index, job.status]
+        );
+      }
+
+      const app = createApp(
+        { nodeEnv: "test", port: 3000, corsOrigins: [], databaseUrl: url, jwtSecret },
+        undefined,
+        { applicationsRepository: new PgApplicationsRepository(pool) }
+      );
+      const apply = (id: string, token: string) => request(app)
+        .post(`/api/v1/jobs/${id}/applications`)
+        .set("Authorization", `Bearer ${token}`);
+
+      const first = await apply(jobId, workerToken);
+      expect(first.status).toBe(201);
+      expect(first.body.data).toMatchObject({ job_id: jobId, status: "applied" });
+      for (const privateField of ["worker_id", "employer_id", "phone_e164", "location", "lat", "lng"]) {
+        expect(first.body.data).not.toHaveProperty(privateField);
+      }
+
+      const duplicate = await apply(jobId, workerToken);
+      expect(duplicate.status).toBe(409);
+      expect(duplicate.body.error.code).toBe("APPLICATION_EXISTS");
+
+      const withdrawn = await request(app)
+        .post(`/api/v1/applications/${first.body.data.id}/withdraw`)
+        .set("Authorization", `Bearer ${workerToken}`);
+      expect(withdrawn.status).toBe(200);
+      expect(withdrawn.body.data.status).toBe("withdrawn");
+
+      const withdrawAgain = await request(app)
+        .post(`/api/v1/applications/${first.body.data.id}/withdraw`)
+        .set("Authorization", `Bearer ${workerToken}`);
+      expect(withdrawAgain.status).toBe(409);
+      expect(withdrawAgain.body.error.code).toBe("APPLICATION_NOT_WITHDRAWABLE");
+
+      const reapplied = await apply(jobId, workerToken);
+      expect(reapplied.status).toBe(201);
+      expect(reapplied.body.data.id).not.toBe(first.body.data.id);
+
+      const ownJob = await apply(ownJobId, ownerToken);
+      expect(ownJob.status).toBe(403);
+      expect(ownJob.body.error.code).toBe("CANNOT_APPLY_TO_OWN_JOB");
+
+      const closedJob = await apply(closedJobId, workerToken);
+      expect(closedJob.status).toBe(409);
+      expect(closedJob.body.error.code).toBe("JOB_NOT_OPEN");
+    } finally {
+      await pool.query(
+        "DELETE FROM applications WHERE job_id = ANY($1::uuid[]) OR worker_id = ANY($2::uuid[])",
+        [jobIds, [workerId, ownerId]]
+      );
+      await pool.query("DELETE FROM jobs WHERE id = ANY($1::uuid[])", [jobIds]);
+      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [[workerId, ownerId]]);
+      await pool.end();
+    }
+  });
+
   it("profile reads and updates only the authenticated user's existing profile fields", async () => {
     const pool = new Pool({ connectionString: url });
     const userId = randomUUID();
