@@ -7,31 +7,37 @@ OTP sign-in, FCM notifications, and Razorpay only after hiring is proven.
 This folder is the source of truth. `AGENTS.md` holds the working rules;
 each phase doc below is self-contained enough to execute from its issue.
 
-| Phase | Doc | Issue | Outcome |
-|---|---|---|---|
-| 0 | [phase-0-monorepo.md](phase-0-monorepo.md) | #2, #9, #10 | Clean monorepo, tooling, tests, CI |
-| 1 | [phase-1-backend.md](phase-1-backend.md) | #3 | TypeScript API + Postgres/PostGIS |
-| 2 | [phase-2-auth.md](phase-2-auth.md) | #4 | WhatsApp OTP + JWT sessions |
-| 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | #5 | Users, jobs, applications, hiring |
-| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | #6 | Worker app: nearby feed, apply |
-| 5 | [phase-5-employer.md](phase-5-employer.md) | #7 | Employer post/review/hire/rate |
-| 6 | [phase-6-launch.md](phase-6-launch.md) | #8 | FCM, ratings polish, Play Store |
+| Phase | Doc | Status (27 Dec 2026) | Evidence | Outcome |
+|---|---|---|---|---|
+| 0 | [phase-0-monorepo.md](phase-0-monorepo.md) | ~70% — in progress | root `/web` gone, PostGIS compose, API tests exist; API CI not on `main` yet | Clean monorepo, tooling, tests, CI |
+| 1 | [phase-1-backend.md](phase-1-backend.md) | ~85% — merged, finishing | PR #19 (`3e5b622`); CI/PostGIS proof + prod wiring pending, in progress | TypeScript API + Postgres/PostGIS |
+| 2 | [phase-2-auth.md](phase-2-auth.md) | ~20% — in progress | legacy WhatsApp OTP live; v2 auth in progress | WhatsApp OTP + JWT sessions |
+| 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | ~25% — not started (v2) | legacy jobs/apply flows exist; v2 domain not built | Users, jobs, applications, hiring |
+| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | ~30% — partial | PR #16 screens, legacy wiring + placeholders | Worker app: nearby feed, apply |
+| 5 | [phase-5-employer.md](phase-5-employer.md) | ~25% — partial | web/mobile post-job on legacy API | Employer post/review/hire/rate |
+| 6 | [phase-6-launch.md](phase-6-launch.md) | ~5% — not started | Android APK workflow exists; signing suspect open | FCM, ratings polish, Play Store |
 
-Epic: issue #1. Phases are sequential; do not start a phase whose
-dependencies are unmerged. One branch and one small PR per change.
+Overall: roughly **35%** of the phase plan, weighted by phase size.
+Percentages are honest estimates from merged code, not metrics.
+Fixes and blockers: [backlog.md](backlog.md). GitHub issues #1-#10 are
+topic issues (landing, OTP, applications, profiles/search, security,
+tests/CI, Play policy, fake-job safety, location privacy, offline/
+a11y/i18n), not phase issues; phase docs cite the relevant ones.
 
-## Reality check (Dec 2026)
+## Reality check (27 Dec 2026)
 
-Built: legacy JS/SQLite API with WhatsApp OTP module and a public open-jobs
-endpoint; vanilla web landing with search, categories, featured jobs and an
-OTP modal (PR #11, manual testing only). Stub: Flutter app screens, not
-wired to any API. Planned: everything in Phases 1-6. Broken/conflicting:
-duplicate web copy at repo-root `/web` (#9), mobile stub presented like an
-app (#10), older docs naming Firebase/Twilio OTP (superseded: WhatsApp
-only), no automated tests, SQLite cannot do radius search at scale.
-Restructure = Phase 0 cleanup first, freeze web features, rebuild the
-backend properly in Phase 1 instead of patching the MVP, and keep the MVP
-running until the v2 API can replace it behind the same routes.
+Built and merged: legacy JS/SQLite API with WhatsApp OTP and public
+open-jobs endpoint (production today); Vite + React website (PR #17)
+with guest browsing, OTP modal and worker/employer flows on the legacy
+API; Flutter screens (PR #16, partial, labelled placeholders);
+Phase 1 TypeScript v2 API + PostgreSQL/PostGIS foundation (PR #19,
+health + guest jobs, not wired to production). In progress: Phase 1
+finish (API CI on `main`, PostGIS integration proof, production
+wiring/cutover) and Phase 2 v2 auth. Not started: v2 core domain
+(Phase 3), FCM/Play launch (Phase 6). Known gaps are tracked in
+[backlog.md](backlog.md) — CI workflows permission, Android signing
+suspect, OTP real-send setup (owner step), messaging/notifications/
+earnings stubs.
 
 Biggest product risk is not code: a location marketplace needs density.
 Launch in one city/area, seed employers before workers, and measure
@@ -85,8 +91,8 @@ hire, only to the two parties.
   place, headcount); applicant list sorts by distance/rating/availability
   with one-tap shortlist/hire. Same app, role switch — not a second app.
 - Website: discovery and trust. Guest browsing with search/categories/
-  featured jobs (as in PR #11); sign in only to act. No sign-up wall.
-  Freeze features until Phase 6 decides keep vs rebuild.
+  featured jobs; sign in only to act. No sign-up wall. React site
+  (PR #17) superseded the frozen vanilla client — see decisions.md.
 - API: predictable REST, snake_case fields, ISO-8601 UTC times, money in
   paise, stable error codes clients can map to localised messages.
 - Every screen ships loading, empty and error states. Empty nearby feed
@@ -95,7 +101,7 @@ hire, only to the two parties.
 ## Decisions (recommended defaults; record changes in docs/)
 
 1. One app with worker/employer role switch — yes.
-2. Web frozen until Phase 6 — yes; bug/privacy fixes only.
+2. Web frozen until Phase 6 — SUPERSEDED 27 Dec 2026 (React site, PR #17).
 3. Replace SQLite MVP in Phase 1, keep routes compatible where sane — yes.
 4. Launch geography: one city/area first (owner to choose which).
 5. OTP provider: Meta WhatsApp Cloud API direct; no Twilio/Firebase Auth.

@@ -36,15 +36,17 @@ In short: if the job needs a person to physically be there, Part-Timers is the p
 
 ## Current code
 
-- `services/api` contains the Node.js/Express API with SQLite storage and optional WhatsApp OTP.
-- `apps/web` contains the vanilla HTML/JavaScript client served by the API.
-- `apps/mobile` contains a Flutter starter app; its screens are currently UI stubs and are not connected to the API.
+- `services/api` contains two APIs: the legacy Node.js/Express + SQLite MVP (WhatsApp OTP, serves production today) and the Phase 1 TypeScript v2 API in `services/api/src/` (PostgreSQL/PostGIS, PR #19) which is not wired to production traffic yet.
+- `apps/web` contains the Vite + React website (PR #17), live on Vercel, using the legacy API.
+- `apps/mobile` contains the Flutter app (PR #16): real screens, partial legacy-API wiring, labelled placeholders for earnings/messages/notifications.
 
-The current API is the legacy MVP implementation. It does not yet use the planned TypeScript, PostgreSQL, or PostGIS stack.
+Phase status, evidence and the fixes backlog live in
+[`docs/implementation/README.md`](docs/implementation/README.md) and
+[`docs/implementation/backlog.md`](docs/implementation/backlog.md).
 
 ## v2 plan
 
-v2 rebuilds Part-Timers as a proper mobile-first product:
+Phase 1 (TypeScript API + PostgreSQL/PostGIS foundation) merged in PR #19; Phase 1 finish and Phase 2 (auth) are in progress. The full v2 target:
 
 - **App:** Flutter (single codebase, Android first)
 - **Backend:** Node.js with Express
@@ -73,6 +75,21 @@ OTP sign-in is sent with the official Meta WhatsApp Cloud API (`services/api/wha
 5. Copy `services/api/.env.example` to `services/api/.env` and set `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and optionally `WHATSAPP_API_VERSION` (default `v23.0`), `WHATSAPP_OTP_TEMPLATE` (default `part_timers_otp`), and `WHATSAPP_OTP_TEMPLATE_LANG` (default `en`). Never commit real tokens or IDs.
 
 Note: WhatsApp authentication messages are charged per message in India, and a payment method is required to message recipients beyond the test recipient list.
+
+## Quickstart
+
+```sh
+npm run install:api    # API dependencies
+npm run install:web    # web dependencies
+npm run dev:api        # legacy API on http://localhost:3000
+npm run dev:web        # Vite dev server for apps/web
+npm run test:api       # API tests (PostGIS integration needs TEST_DATABASE_URL)
+npm run lint:api       # API lint
+npm run typecheck:api  # API TypeScript check
+```
+
+V2 API local setup (PostGIS compose, migrate, seed) is in
+[`services/api/README.md`](services/api/README.md).
 
 ## Development workflow
 
