@@ -196,8 +196,8 @@ describeDb("postgres/postgis integration", () => {
       }
       const ownerApplications = await request(app).get("/api/v1/applications/me")
         .set("Authorization", `Bearer ${ownerToken}`);
-      expect(owner'sApplications.status).toBe(200);
-      expect(owner'sApplications.body.data).toEqual([]);
+      expect(ownerApplications.status).toBe(200);
+      expect(ownerApplications.body.data).toEqual([]);
 
       const duplicate = await apply(jobId, workerToken);
       expect(duplicate.status).toBe(409);
