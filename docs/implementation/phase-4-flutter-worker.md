@@ -1,6 +1,10 @@
 # Phase 4 — Flutter worker app
 
-Issue: #6 (also closes the stub concern in #10). Depends on: Phases 2-3.
+Status: ~30%, partial (27 Dec 2026). PR #16 merged real screens
+(login/OTP, jobs, detail, post-a-job, account) on the legacy API
+with labelled placeholders; this phase rewires to v2 and completes
+the worker loop. Related issues: #9 (location privacy), #10
+(offline/a11y/i18n). Depends on: Phases 2-3.
 
 ## Goal
 
@@ -9,7 +13,8 @@ sign in, see nearby jobs, apply, track applications.
 
 ## Scope in
 
-- Feature-first structure under `apps/mobile/lib/features`; one API
+- Feature-first structure under `apps/mobile/lib/features` (today:
+  `lib/screens` + `lib/data` + `lib/services`); one API
   client with token storage in secure storage, refresh handling, and
   standard error mapping to user-friendly localised messages.
 - WhatsApp OTP sign-in screens (phone, code, resend cooldown), profile

@@ -22,21 +22,32 @@ plus a website, sharing one backend API.
 
 ## 2. Current status (verified on `main`, Dec 2026 — do not overstate)
 
-- `services/api` — legacy MVP: Node/Express (JavaScript), SQLite
-  (better-sqlite3), optional WhatsApp OTP (`whatsapp.js`), serves the web
-  client. Public open-jobs endpoint for guest browsing (no phone fields).
-  It does NOT yet use TypeScript or PostgreSQL/PostGIS.
-- `apps/web` — vanilla HTML/CSS/JS landing page (search, category chips,
-  featured jobs, OTP modal; merged in PR #11). Keep and freeze feature work
-  here until the v2 API exists; fix only bugs/privacy issues.
-- `apps/mobile` — Flutter starter. Screens are UI stubs, NOT wired to any
-  API (issue #10). Never describe it as a working app.
-- `docs/` — planning docs. `infra/` — infrastructure (verify contents
-  before assuming anything about it).
-- No automated test suite exists yet. Claims in old PRs were manual checks.
-- Known defects: a stale duplicate of the web app at repo-root `/web`
-  (issue #9 — remove it, `apps/web` is canonical); contradictory OTP notes
-  in older docs (resolved by section 3 below).
+- `services/api` — two APIs side by side. Legacy MVP: Node/Express
+  (JavaScript), SQLite (better-sqlite3), WhatsApp OTP (`whatsapp.js`),
+  serves production traffic and the web client today. Phase 1 v2
+  (PR #19, merged 27 Dec 2026): TypeScript strict Express in
+  `services/api/src/`, PostgreSQL/PostGIS migration `0001_init.sql`,
+  `GET /api/v1/health` and guest `GET /api/v1/jobs`. V2 is NOT wired to
+  production traffic yet; cutover is its own PR after parity checks.
+  Phase 1 finish (CI/PostGIS proof, production wiring) and Phase 2 auth
+  are in progress.
+- `apps/web` — Vite + React website (PR #17, merged 27 Dec 2026),
+  live on Vercel. Guest browsing/search, OTP modal, worker/employer
+  flows against the legacy API. The old "vanilla client, freeze until
+  Phase 6" decision is superseded — see `docs/decisions.md`.
+- `apps/mobile` — Flutter app with real screens (PR #16, merged
+  27 Dec 2026): login/OTP, jobs, job detail, post-a-job, account.
+  Partial: some flows use the legacy API, sample/mock data exists
+  behind `USE_MOCK`, earnings/messages/notifications are placeholders.
+  Never describe it as a finished app.
+- `docs/` — planning docs; `docs/implementation/README.md` carries the
+  phase status table. `infra/docker-compose.yml` — local
+  PostgreSQL 16 + PostGIS for the v2 API.
+- Automated tests exist: API Jest suites (`services/api/tests/`,
+  integration tests need a real PostGIS via `TEST_DATABASE_URL`) and a
+  Flutter boot test. CI for the API is not on `main` yet (workflows
+  permission — see `docs/implementation/backlog.md`).
+- Repo-root `/web` duplicate is already gone; `apps/web` is canonical.
 
 Rule: state what is built, stubbed and planned separately. Never invent
 users, metrics, features, versions or prices.
@@ -46,7 +57,7 @@ users, metrics, features, versions or prices.
 | Layer | Choice |
 |---|---|
 | Mobile | Flutter (stable), Android first, Play Store target |
-| Web | Existing vanilla client for now; rebuild decision in Phase 6 |
+| Web | Vite + React (`apps/web`, PR #17); Fiverr/Upwork-style pre/post-login patterns, location-first positioning unchanged |
 | API | Node.js + Express; TypeScript from Phase 1 |
 | Database | PostgreSQL + PostGIS (nearby/radius search) from Phase 1 |
 | Auth | WhatsApp OTP via Meta WhatsApp Cloud API; JWT sessions |
@@ -63,7 +74,7 @@ in India — rate-limit and cap OTP sends per number/IP.
 
 ## 4. Repository layout
 
-- `apps/mobile` — Flutter app (feature-first under `lib/features`)
+- `apps/mobile` — Flutter app (`lib/screens`, `lib/data`, `lib/services` today; feature-first refactor is Phase 4 scope)
 - `apps/web` — website client (canonical; no root-level copy)
 - `services/api` — Express API (one module per domain)
 - `services/api/migrations` — numbered SQL files; never edit an applied
@@ -122,9 +133,13 @@ in India — rate-limit and cap OTP sends per number/IP.
 
 ## 9. Where to start
 
-Epic: issue #1. Phases: #2 (0), #3 (1), #4 (2), #5 (3), #6 (4), #7 (5),
-#8 (6). Bugs: #9 (duplicate `/web`), #10 (mobile stub). Read
-`docs/implementation/README.md`, then your phase doc, then code.
+GitHub issues #1-#10 are topic issues, not phase issues (an earlier
+draft of these docs numbered phases as issues — that was wrong).
+Actual open issues: #1 landing page, #2 WhatsApp OTP, #3 applications
+flow, #4 profiles/nearby search, #5 security hardening, #6 tests/CI,
+#7 Play policy, #8 fake-job safety, #9 location privacy, #10 offline/
+accessibility/i18n. Read `docs/implementation/README.md` for phase
+status, then your phase doc, then code.
 ## 10. Technical conventions (pinned; carry over from earlier AGENTS.md)
 
 - Versions: Node 20 LTS, PostgreSQL 16 + PostGIS, Flutter stable.

@@ -4,5 +4,25 @@
 
 - The legacy nested app under `part-timers-server/part-timers/` was moved to `services/api/` (server, package files and API README) and `apps/web/` (web UI), removing the nested `part-timers-server/part-timers` path.
 - Application code was kept unchanged except for the static-files path in `services/api/server.js`, which now serves `../../apps/web` so the existing web UI is still served by the API.
-- `infra/docker-compose.yml` is a placeholder until containerised local development is introduced.
+- `infra/docker-compose.yml` provides local PostgreSQL 16 + PostGIS for the v2 API (Phase 1, PR #19).
 - Environment variables are documented in `services/api/.env.example`, next to the API that reads them.
+
+## 2026-12-27 — status and decision updates
+
+- Web: the "vanilla client, freeze features until Phase 6" decision is
+  superseded. `apps/web` is a Vite + React site (PR #17, merged
+  27 Dec 2026), live on Vercel against the legacy API. Fiverr/Upwork are
+  UI pattern references for pre-login marketplace and post-login
+  dashboard flows only; positioning stays location-first, in-person,
+  no bidding/portfolios (AGENTS.md section 1 unchanged).
+- Mobile: screens merged in PR #16 are partial (legacy-API wiring plus
+  labelled placeholders), not stubs-only and not finished.
+- Backend: Phase 1 v2 API merged in PR #19 alongside the legacy MVP.
+  Legacy keeps serving production until a separate cutover PR proves
+  parity. Phase 1 finish (CI/PostGIS proof, production wiring) and
+  Phase 2 auth are in progress.
+- Issue numbering: GitHub issues #1-#10 are topic issues. Earlier docs
+  that mapped phases to issue numbers #1-#10 were wrong and are
+  corrected in this pass; phase docs now cite the real topic issues.
+- Node: root `package.json` pins Node 22.x for Vercel; API engines
+  allow >=20. AGENTS.md "Node 20 LTS" is a minimum, not the deploy pin.

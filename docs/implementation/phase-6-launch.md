@@ -1,6 +1,9 @@
 # Phase 6 — Notifications, polish and Play Store launch
 
-Issue: #8. Depends on: Phases 4-5.
+Status: ~5%, not started (27 Dec 2026). Android APK workflow
+exists; signing suspect is in backlog.md. Related issues: #5
+(security), #7 (Play policy), #8 (safety), #10 (offline/a11y/i18n).
+Depends on: Phases 4-5.
 
 ## Goal
 
@@ -22,9 +25,9 @@ Google Play Store.
 - Play Store: developer account, app signing, release build, store
   listing (screenshots, description, data-safety form matching actual
   data use), internal -> closed -> production rollout, staged release.
-- Website decision: keep frozen vanilla client or rebuild; either way
-  guest browsing, sign-in and app-download paths work and are honest
-  about what the web can and cannot do.
+- Website: React site (PR #17) is the client; guest browsing,
+  sign-in and app-download paths work and are honest about what the
+  web can and cannot do.
 - Launch operations for one city/area: seed employers first, support
   contact, dispute/no-show handling owner, measure filled shifts and
   repeat employers per area before expanding geography.

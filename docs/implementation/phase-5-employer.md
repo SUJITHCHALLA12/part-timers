@@ -1,6 +1,9 @@
 # Phase 5 — Employer flows
 
-Issue: #7. Depends on: Phases 3-4. Blocks: Phase 6 launch.
+Status: ~25%, partial (27 Dec 2026). Post-a-job and applicant
+review exist on web/mobile against the legacy API; hire/rate loop
+and v2 wiring are this phase. Related issues: #3, #8.
+Depends on: Phases 3-4. Blocks: Phase 6 launch.
 
 ## Goal
 
@@ -22,9 +25,8 @@ the web where it already exists.
   contact details revealed only to the employer who hired them.
 - Completion: mark completed/no-show, rate the worker; worker rating of
   the employer appears on the employer profile.
-- Web parity for posting/reviewing only if the frozen web client can
-  support it without a rebuild; otherwise app-first and say so plainly
-  on the website.
+- Web parity for posting/reviewing on the React site (PR #17);
+  keep web and app flows consistent, app-first where they differ.
 - Tests for post/review/hire flows and privacy (applicant phone hidden
   until hire).
 

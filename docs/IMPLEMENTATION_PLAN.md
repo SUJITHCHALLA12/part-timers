@@ -1,4 +1,10 @@
-# Implementation plan (Claude draft, facts verified in code)
+# Implementation plan — HISTORICAL (superseded)
+
+> Superseded by `docs/implementation/` (phase-wise plan + status table).
+> Kept for history: this was the landing-page plan behind PR #11. The
+> vanilla landing it describes was replaced by the React site in PR #17,
+> and its "Phase 1-4" numbering is NOT the phase numbering in
+> `docs/implementation/`. Do not execute from this file.
 
 Verified: `apps/web/index.html` vanilla app, Node/Express/SQLite API in `services/api/server.js` serves `apps/web`. Auth: `POST /api/otp/send`, `POST /api/otp/verify`, token in `localStorage.wc_token`. Jobs fields: `title, cat, pay, when, place, desc, status, byName`. Categories from `CATS` in index.html. No `featured` field exists — featured = latest open jobs.
 
