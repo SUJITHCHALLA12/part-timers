@@ -17,3 +17,27 @@ India note: WhatsApp authentication messages are charged per message in India, a
 ## Deploy
 Any Node host works (Render, Railway, Fly.io, a VPS). Use a persistent disk for `part-timers.db`
 (or set DB_FILE), set the env vars, run `npm start`, and serve over HTTPS.
+
+## Phase 1 v2 API (TypeScript + PostgreSQL/PostGIS)
+
+The legacy MVP above (`server.js`, SQLite) keeps running unchanged. The v2
+API lives in `src/` and is not wired to production traffic yet; cutover is a
+separate PR after parity checks (see `docs/implementation/phase-1-backend.md`).
+
+Local setup:
+
+    docker compose -f infra/docker-compose.yml up -d   # from repo root
+    cd services/api
+    npm install
+    export DATABASE_URL=postgres://part_timers:part_timers_dev@localhost:5432/part_timers
+    npm run migrate
+    npm run seed        # local development only, fake demo data
+    npm run start:v2    # or: npm run dev:v2
+
+Endpoints so far: `GET /api/v1/health`, `GET /api/v1/jobs` (guest open jobs;
+optional `lat`, `lng`, `radius_m`, `category`, `q`, `limit`, `cursor`).
+Guest responses never include phone numbers or exact locations; distance is
+approximate. Auth/OTP is Phase 2, applications/hiring is Phase 3.
+
+Checks: `npm run lint`, `npm run typecheck`, `npm test` (integration tests
+run only when `TEST_DATABASE_URL` points at a real PostgreSQL/PostGIS).

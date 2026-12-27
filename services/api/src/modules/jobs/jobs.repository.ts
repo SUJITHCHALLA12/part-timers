@@ -1,0 +1,126 @@
+import type { Pool } from "pg";
+import { ApiError } from "../../errors";
+
+export interface GuestJob {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  pay_amount_paise: number;
+  pay_period: string;
+  area: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  status: string;
+  distance_m: number | null;
+  created_at: string;
+}
+
+export interface GuestJobsQuery {
+  lat?: number;
+  lng?: number;
+  radiusM: number;
+  category?: string;
+  q?: string;
+  limit: number;
+  cursor?: string;
+}
+
+export interface JobsRepository {
+  listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }>;
+}
+
+interface Cursor { d: number | null; c: string; id: string }
+
+function encodeCursor(cursor: Cursor): string {
+  return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
+}
+
+export function decodeCursor(raw: string): Cursor {
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Cursor;
+    if (typeof parsed.id !== "string" || typeof parsed.c !== "string") throw new Error("bad cursor");
+    return parsed;
+  } catch {
+    throw new ApiError(400, "VALIDATION_ERROR", "Invalid cursor");
+  }
+}
+
+/** Round guest-facing distance so exact job location is not revealed. */
+export function approximateDistance(distanceM: number | null): number | null {
+  if (distanceM === null) return null;
+  return Math.max(100, Math.round(distanceM / 100) * 100);
+}
+
+export class PgJobsRepository implements JobsRepository {
+  constructor(private pool: Pool) {}
+
+  async listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }> {
+    const hasLocation = query.lat !== undefined && query.lng !== undefined;
+    const params: unknown[] = [];
+    const where: string[] = ["j.status = 'open'", "j.deleted_at IS NULL"];
+
+    let distanceExpr = "NULL::double precision";
+    if (hasLocation) {
+      params.push(query.lng, query.lat);
+      const point = `ST_SetSRID(ST_MakePoint($${params.length - 1}, $${params.length}), 4326)::geography`;
+      distanceExpr = `ST_Distance(j.location, ${point})`;
+      params.push(query.radiusM);
+      where.push(`ST_DWithin(j.location, ${point}, $${params.length})`);
+    }
+    if (query.category) { params.push(query.category); where.push(`j.category = $${params.length}`); }
+    if (query.q) { params.push(`%${query.q}%`); where.push(`(j.title ILIKE $${params.length} OR j.description ILIKE $${params.length})`); }
+
+    let cursorWhere = "";
+    if (query.cursor) {
+      const cursor = decodeCursor(query.cursor);
+      if (hasLocation && cursor.d !== null) {
+        params.push(cursor.d, cursor.id);
+        cursorWhere = `WHERE (distance_m, id) > ($${params.length - 1}, $${params.length}::uuid)`;
+      } else {
+        params.push(cursor.c, cursor.id);
+        cursorWhere = `WHERE (created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
+      }
+    }
+    params.push(query.limit + 1);
+    const order = hasLocation ? "distance_m ASC, id ASC" : "created_at DESC, id DESC";
+    const sql = `
+      SELECT * FROM (
+        SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise, j.pay_period,
+               j.area, j.starts_at, j.ends_at, j.status, j.created_at,
+               ${distanceExpr} AS distance_m
+        FROM jobs j
+        WHERE ${where.join(" AND ")}
+      ) guest_jobs
+      ${cursorWhere}
+      ORDER BY ${order}
+      LIMIT $${params.length}`;
+    const result = await this.pool.query(sql, params);
+    const rows = result.rows as Array<Record<string, unknown>>;
+    const page = rows.slice(0, query.limit);
+    const jobs: GuestJob[] = page.map((row) => ({
+      id: String(row.id),
+      title: String(row.title),
+      category: String(row.category),
+      description: String(row.description),
+      pay_amount_paise: Number(row.pay_amount_paise),
+      pay_period: String(row.pay_period),
+      area: String(row.area),
+      starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
+      ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+      status: String(row.status),
+      distance_m: approximateDistance(row.distance_m === null ? null : Number(row.distance_m)),
+      created_at: new Date(row.created_at as string).toISOString()
+    }));
+    let nextCursor: string | null = null;
+    if (rows.length > query.limit && page.length > 0) {
+      const last = page[page.length - 1];
+      nextCursor = encodeCursor({
+        d: last.distance_m === null ? null : Number(last.distance_m),
+        c: new Date(last.created_at as string).toISOString(),
+        id: String(last.id)
+      });
+    }
+    return { jobs, nextCursor };
+  }
+}
