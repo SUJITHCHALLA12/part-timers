@@ -13,10 +13,13 @@ import { PgAuthRepository, type AuthRepository } from "./modules/auth/auth.repos
 import { authRouter } from "./modules/auth/auth.routes";
 import { AuthService } from "./modules/auth/auth.service";
 import { createOtpSender, type OtpSender } from "./modules/auth/sender";
+import { PgProfilesRepository, type ProfilesRepository } from "./modules/profiles/profiles.repository";
+import { profilesRouter } from "./modules/profiles/profiles.routes";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
   otpSender?: OtpSender | null;
+  profilesRepository?: ProfilesRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -51,7 +54,12 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
       })
     : undefined;
   app.use("/api/v1", authRouter(authService, authRepository, jwtSecret ?? ""));
+  const profilesRepository = deps.profilesRepository ?? (config.databaseUrl
+    ? new PgProfilesRepository(getPool(config.databaseUrl))
+    : undefined);
+  app.use("/api/v1", profilesRouter(profilesRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;
 }
+
