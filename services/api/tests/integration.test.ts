@@ -5,6 +5,9 @@ import { runSeed } from "../src/seed";
 import request from "supertest";
 import { createApp } from "../src/app";
 import { PgAuthRepository } from "../src/modules/auth/auth.repository";
+import { randomUUID } from "node:crypto";
+import { signAccessToken } from "../src/modules/auth/tokens";
+import { PgProfilesRepository } from "../src/modules/profiles/profiles.repository";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 const describeDb = testDatabaseUrl ? describe : describe.skip;
@@ -83,4 +86,55 @@ describeDb("postgres/postgis integration", () => {
       expect(stored.rows[0].code_hash).not.toContain(sent[0].code);
     } finally { await pool.end(); }
   });
+
+  it("profile reads and updates only the authenticated user's existing profile fields", async () => {
+    const pool = new Pool({ connectionString: url });
+    const userId = randomUUID();
+    const jwtSecret = "profile-integration-secret-at-least-32-chars";
+    const phone = `+91${String(Date.now()).slice(-10)}`;
+    try {
+      await pool.query(
+        `INSERT INTO users (id, phone_e164, role, display_name, area)
+         VALUES ($1, $2, 'worker', 'Before Update', 'North')`,
+        [userId, phone]
+      );
+      const token = signAccessToken({
+        id: userId,
+        role: "worker",
+        displayName: "Before Update",
+        area: "North"
+      }, jwtSecret);
+      const app = createApp(
+        { nodeEnv: "test", port: 3000, corsOrigins: [], databaseUrl: url, jwtSecret },
+        undefined,
+        { profilesRepository: new PgProfilesRepository(pool) }
+      );
+
+      const before = await request(app).get("/api/v1/profile/me")
+        .set("Authorization", `Bearer ${token}`);
+      expect(before.status).toBe(200);
+      expect(before.body.data).toMatchObject({
+        id: userId, role: "worker", display_name: "Before Update", area: "North"
+      });
+      expect(before.body.data).not.toHaveProperty("phone_e164");
+
+      const updated = await request(app).patch("/api/v1/profile/me")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ display_name: "After Update", area: "Central" });
+      expect(updated.status).toBe(200);
+      expect(updated.body.data).toMatchObject({
+        id: userId, role: "worker", display_name: "After Update", area: "Central"
+      });
+
+      const clearArea = await request(app).patch("/api/v1/profile/me")
+        .set("Authorization", `Bearer ${token}`).send({ area: null });
+      expect(clearArea.status).toBe(200);
+      expect(clearArea.body.data.area).toBeNull();
+      expect(clearArea.body.data.role).toBe("worker");
+    } finally {
+      await pool.query("DELETE FROM users WHERE id = $1", [userId]);
+      await pool.end();
+    }
+  });
 });
+
