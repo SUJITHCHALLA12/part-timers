@@ -56,8 +56,12 @@ describe("phase 1 api", () => {
     expect(zero.body.error.code).toBe("VALIDATION_ERROR");
   });
 
-  it("limit is capped at the route boundary", async () => {
-    expect((await request(createApp(config, stubRepository)).get("/api/v1/jobs?limit=500")).status).toBe(400);
+  it("enforces the one to fifty kilometer radius and caps page size", async () => {
+    const app = createApp(config, stubRepository);
+    expect((await request(app).get("/api/v1/jobs?radius_m=500")).status).toBe(400);
+    expect((await request(app).get("/api/v1/jobs?radius_m=50000")).status).toBe(200);
+    expect((await request(app).get("/api/v1/jobs?radius_m=50001")).status).toBe(400);
+    expect((await request(app).get("/api/v1/jobs?limit=500")).status).toBe(400);
   });
 
   it("maps malformed and oversized JSON to safe client errors", async () => {
