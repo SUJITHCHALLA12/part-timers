@@ -75,6 +75,11 @@ class Session extends AsyncNotifier<User?> {
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 
+  void updateDisplayName(String name) {
+    final current = state.valueOrNull;
+    if (current != null) state = AsyncData((name: name, role: current.role));
+  }
+
   Future<void> signOut() async {
     final token = await _store.read(key: _refresh);
     await _clear();

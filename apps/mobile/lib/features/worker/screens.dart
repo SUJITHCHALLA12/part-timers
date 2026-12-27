@@ -3,13 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
 import '../jobs/data.dart';
+import 'profile.dart';
 import 'applications.dart';
 import '../jobs/screens.dart' show JobCard;
 import '../stub/stub_data.dart';
 
-const _categories = ['Shop helper', 'Cafe', 'Delivery', 'Tutoring', 'Cleaning', 'Events', 'Office help', 'Other'];
-
-/// Screen 5 — profile setup. Stub repository; auth/me read is real.
+/// Profile setup persists display name and general area in the v2 API.
 class ProfileSetupScreen extends ConsumerStatefulWidget {
   const ProfileSetupScreen({super.key});
   @override
@@ -17,97 +16,105 @@ class ProfileSetupScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileSetupState extends ConsumerState<ProfileSetupScreen> {
-  final name = TextEditingController(), area = TextEditingController(), availability = TextEditingController();
-  String role = 'worker';
-  final picked = <String>{};
+  final name = TextEditingController();
+  final area = TextEditingController();
   String? error;
   bool loaded = false;
+  bool saving = false;
 
   @override
   void dispose() {
     name.dispose();
     area.dispose();
-    availability.dispose();
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    final displayName = name.text.trim();
+    final workerArea = area.text.trim();
+    if (displayName.isEmpty || workerArea.isEmpty) {
+      setState(() => error = 'Add your name and area to continue.');
+      return;
+    }
+    if (ref.read(sessionProvider).valueOrNull == null) {
+      await context.push<bool>('/login');
+      return;
+    }
+    setState(() { saving = true; error = null; });
+    try {
+      await saveMyProfile(ref, displayName: displayName, area: workerArea);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved.')));
+        context.pop();
+      }
+    } catch (failure) {
+      if (mounted) setState(() => error = errorText(failure));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
-    final stub = ref.watch(stubProvider);
-    if (!loaded) {
+    final profile = ref.watch(myProfileProvider);
+    if (!loaded && profile.hasValue) {
       loaded = true;
-      name.text = stub.profile.name.isNotEmpty ? stub.profile.name : (session.valueOrNull?.name ?? '');
-      area.text = stub.profile.area;
-      availability.text = stub.profile.availability;
-      role = stub.profile.role;
-      picked.addAll(stub.profile.categories);
+      name.text = profile.valueOrNull?.displayName ?? session.valueOrNull?.name ?? '';
+      area.text = profile.valueOrNull?.area ?? '';
     }
+    final signedIn = session.valueOrNull != null;
     return Scaffold(
       appBar: AppBar(title: const Text('Your profile')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        const StubBanner(),
-        if (session.isLoading) const LinearProgressIndicator(),
-        if (session.valueOrNull == null)
+        if (profile.isLoading && signedIn) const LinearProgressIndicator(),
+        if (profile.hasError && signedIn) ...[
+          Text(errorText(profile.error!)),
+          TextButton(onPressed: () => ref.invalidate(myProfileProvider), child: const Text('Reload profile')),
+        ],
+        if (!signedIn)
           Card(child: ListTile(
             leading: const Icon(Icons.lock_outline),
             title: const Text('Sign in to save your profile'),
             trailing: FilledButton(onPressed: () => context.push('/login'), child: const Text('Sign in')),
           )),
-        TextField(controller: name, decoration: const InputDecoration(labelText: 'Your name')),
+        TextField(
+          controller: name,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Your name'),
+        ),
         const SizedBox(height: 12),
-        TextField(controller: area, decoration: const InputDecoration(labelText: 'Your area (not exact address)')),
-        const SizedBox(height: 12),
-        TextField(controller: availability, decoration: const InputDecoration(labelText: 'Availability, e.g. Weekends, evenings')),
-        const SizedBox(height: 16),
-        const Text('I am here to'),
-        Wrap(spacing: 8, children: [
-          for (final r in const [('worker', 'Find work'), ('employer', 'Hire help'), ('both', 'Both')])
-            ChoiceChip(label: Text(r.$2), selected: role == r.$1, onSelected: (_) => setState(() => role = r.$1)),
-        ]),
-        const SizedBox(height: 16),
-        const Text('Work categories'),
-        Wrap(spacing: 8, children: [
-          for (final c in _categories)
-            FilterChip(
-              label: Text(c),
-              selected: picked.contains(c),
-              onSelected: (on) => setState(() => on ? picked.add(c) : picked.remove(c)),
-            ),
-        ]),
-        if (error != null) ...[const SizedBox(height: 12), Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))],
+        TextField(
+          controller: area,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Your area (not exact address)'),
+        ),
+        if (error != null) ...[
+          const SizedBox(height: 12),
+          Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ],
         const SizedBox(height: 20),
         FilledButton(
-          onPressed: () {
-            if (name.text.trim().isEmpty || area.text.trim().isEmpty) {
-              setState(() => error = 'Add your name and area to continue.');
-              return;
-            }
-            ref.read(stubProvider.notifier).saveProfile(Profile(
-                  name: name.text.trim(), role: role, area: area.text.trim(),
-                  categories: picked.toList(), availability: availability.text.trim(),
-                ));
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved on this phone (sample).')));
-            context.pop();
-          },
-          child: const Text('Save profile'),
+          onPressed: saving ? null : _save,
+          child: Text(saving ? 'Saving profile...' : 'Save profile'),
         ),
       ]),
     );
   }
 }
 
-/// Screen 6 — worker dashboard. Nearby jobs real, summary stub.
+/// Worker dashboard with v2 profile and guest jobs.
 class WorkerDashboard extends ConsumerWidget {
   const WorkerDashboard({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
     final stub = ref.watch(stubProvider);
+    final profile = ref.watch(myProfileProvider);
     final jobs = ref.watch(jobsProvider((q: '', category: null)));
     final applications = ref.watch(applicationsProvider);
     final active = applications.valueOrNull?.where((a) => a.status != 'withdrawn').length ?? 0;
-    final name = stub.profile.name.isNotEmpty ? stub.profile.name : session.valueOrNull?.name;
+    final name = profile.valueOrNull?.displayName ?? session.valueOrNull?.name;
     return Scaffold(
       appBar: AppBar(title: const Text('Part-Timers'), actions: [
         IconButton(tooltip: 'Notifications', icon: const Icon(Icons.notifications_outlined), onPressed: () => context.push('/notifications')),
@@ -119,7 +126,7 @@ class WorkerDashboard extends ConsumerWidget {
           Text(name == null || name.isEmpty ? 'Find part-time work near you' : 'Namaste, $name',
               style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 12),
-          if (!stub.profile.complete)
+          if (profile.valueOrNull?.complete != true)
             Card(child: ListTile(
               leading: const Icon(Icons.person_outline),
               title: const Text('Complete your profile'),

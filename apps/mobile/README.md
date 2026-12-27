@@ -5,9 +5,7 @@ individuals and businesses across India. Screens merged in PR #16 are
 partial: login/OTP, jobs feed, job detail, post-a-job and account
 screens exist and talk to the legacy API; earnings, messages and
 notifications are labelled placeholders, and sample data is available
-behind `USE_MOCK` for development. This is not a finished app —
-Phase 4 rewires it to the v2 API (see
-`docs/implementation/phase-4-flutter-worker.md`).
+behind `USE_MOCK` for development. The v2 worker flow now supports guest jobs, OTP, profile name/area, and worker applications. Saved jobs and employer workflows still need v2 wiring; earnings, messages, and notifications remain labelled placeholders. See `docs/implementation/phase-4-flutter-worker.md`.
 
 ## Structure
 
@@ -33,7 +31,7 @@ Set the v2 API base with `--dart-define=API_V2_URL=http://<host>:3000` for local
 
 ## Placeholders (no API yet)
 
-Earnings, offers and messaging are placeholder UI. Nearby jobs are not yet filtered using device location. Profile, saved jobs, and employer screens are not fully connected to v2. Never commit secrets; pass the API base URL via `--dart-define`. 
+Earnings, offers and messaging are placeholder UI. Nearby jobs are not yet filtered using device location. Saved jobs and employer screens are not fully connected to v2. Profile name and area use the v2 profile API. Never commit secrets; pass the API base URL via `--dart-define`. 
 
 
 App icon: final Part-Timers logo in `assets/icon/` (adaptive foreground padded for circle/squircle/rounded/teardrop, background #037E41), applied by the Android workflow.
