@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/features/worker/profile.dart';
+import 'package:part_timers_mobile/features/worker/profile.dart';
 
 void main() {
-  test('parses the server profile and reports completion from saved fields', () {
+  test('parses the server profile and reports completion from saved fields',
+      () {
     final profile = MyProfile.fromJson({
       'id': 'user-id',
       'role': 'worker',
@@ -26,3 +27,4 @@ void main() {
     expect(profile.complete, isFalse);
   });
 }
+
