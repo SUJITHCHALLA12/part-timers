@@ -39,7 +39,7 @@ optional `lat`, `lng`, `radius_m`, `category`, `q`, `limit`, `cursor`), and
 Phase 2 auth: `POST /api/v1/auth/otp/request`, `POST /api/v1/auth/otp/verify`,
 `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`.
 Guest responses never include phone numbers or exact locations; distance is
-approximate. Applications/hiring is Phase 3.
+approximate. Worker applications are available at `POST /api/v1/jobs/:jobId/applications`, `GET /api/v1/applications/me`, and `POST /api/v1/applications/:applicationId/withdraw`. Employer posting and review transitions remain Phase 3 work.
 
 Phase 2 auth notes: WhatsApp OTP only (template `part_timers_otp`, env
 `WHATSAPP_*` above). Codes are 6 digits, HMAC-hashed at rest, 5-minute expiry,
