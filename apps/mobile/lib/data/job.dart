@@ -8,6 +8,7 @@ class Job {
         place = _text(j['place']),
         description = _text(j['desc']),
         employer = _text(j['byName']),
+        status = _text(j['status']) ?? 'open',
         applied = j['applied'] == 1,
         mine = j['mine'] == 1,
         created = (j['created'] as num?)?.toInt() ?? 0;
@@ -15,6 +16,7 @@ class Job {
   final int id, created;
   final String title;
   final String? category, pay, schedule, place, description, employer;
+  final String status;
   final bool applied, mine;
 
   String get payLabel => pay == null ? 'Pay not listed' : (RegExp(r'^\d').hasMatch(pay!) ? '₹$pay' : pay!);

@@ -22,6 +22,8 @@ class _JobsScreenState extends State<JobsScreen> {
   var filterReset = 0;
   late final StreamSubscription<List<ConnectivityResult>> network;
 
+  Timer? slowTimer;
+
   @override
   void initState() {
     super.initState();
@@ -37,13 +39,14 @@ class _JobsScreenState extends State<JobsScreen> {
   @override
   void dispose() {
     network.cancel();
+    slowTimer?.cancel();
     super.dispose();
   }
 
   Future<void> load() async {
     if (loading) return;
     setState(() { loading = true; failed = false; slow = false; });
-    final timer = Timer(const Duration(seconds: 4), () {
+    slowTimer = Timer(const Duration(seconds: 4), () {
       if (mounted) setState(() => slow = true);
     });
     try {
@@ -53,7 +56,7 @@ class _JobsScreenState extends State<JobsScreen> {
     } catch (_) {
       failed = true;
     }
-    timer.cancel();
+    slowTimer?.cancel();
     if (mounted) setState(() => loading = false);
   }
 

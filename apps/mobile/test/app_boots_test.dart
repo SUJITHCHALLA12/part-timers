@@ -6,5 +6,7 @@ void main() {
   testWidgets('app boots to the tab shell', (tester) async {
     await tester.pumpWidget(const PartTimersApp());
     expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.pumpWidget(const SizedBox()); // dispose: cancels timers
+    await tester.pump(const Duration(seconds: 1));
   });
 }
