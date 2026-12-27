@@ -42,3 +42,13 @@
 ## 2026-12-27 — Local database hardening
 
 - Kept the local database on PostGIS 16-3.4 to match the API integration-test image, bound its published port to localhost, and made local connection settings configurable. Added a health-check start period and setup/cleanup instructions. These defaults are development-only; production database configuration remains deployment-managed.
+
+## 2026-12-27 — Payments and premium (plan only)
+
+- Owner: no cash option; job money flows in-app; commission 3%
+  (variant incl./plus GST, employer fee, floor — pending, see plan).
+- Premium Pro plans for worker and employer, monthly/annual, plus
+  AdMob for free tier. Play Store pays nothing for installs/users.
+- Full plan: docs/payments-premium-plan.md. Provider choice
+  (Cashfree Easy Split subject to written approval vs Razorpay Route)
+  is NOT decided; AGENTS.md pin stands until written terms verified.

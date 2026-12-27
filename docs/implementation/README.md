@@ -2,7 +2,8 @@
 
 Location-first part-time jobs for India: a Play Store Android app (Flutter)
 and a website on one Node/Express API with PostgreSQL + PostGIS, WhatsApp
-OTP sign-in, FCM notifications, and Razorpay only after hiring is proven.
+OTP sign-in, FCM notifications, and payments only after hiring is proven
+(plan: [../payments-premium-plan.md](../payments-premium-plan.md)).
 
 This folder is the source of truth. `AGENTS.md` holds the working rules;
 each phase doc below is self-contained enough to execute from its issue.
