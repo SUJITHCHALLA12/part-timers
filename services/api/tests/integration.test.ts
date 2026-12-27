@@ -177,6 +177,28 @@ describeDb("postgres/postgis integration", () => {
         expect(first.body.data).not.toHaveProperty(privateField);
       }
 
+      const myApplications = await request(app).get("/api/v1/applications/me")
+        .set("Authorization", `Bearer ${workerToken}`);
+      expect(myApplications.status).toBe(200);
+      expect(myApplications.body.data).toHaveLength(1);
+      expect(myApplications.body.data[0]).toMatchObject({
+        id: first.body.data.id,
+        job_id: jobId,
+        title: "Application fixture 0",
+        category: "test",
+        pay_amount_paise: 15000,
+        pay_period: "hour",
+        area: "Tadipatri",
+        status: "applied"
+      });
+      for (const privateField of ["worker_id", "employer_id", "phone_e164", "location", "lat", "lng"]) {
+        expect(myApplications.body.data[0]).not.toHaveProperty(privateField);
+      }
+      const owner'sApplications = await request(app).get("/api/v1/applications/me")
+        .set("Authorization", `Bearer ${ownerToken}`);
+      expect(owner'sApplications.status).toBe(200);
+      expect(owner'sApplications.body.data).toEqual([]);
+
       const duplicate = await apply(jobId, workerToken);
       expect(duplicate.status).toBe(409);
       expect(duplicate.body.error.code).toBe("APPLICATION_EXISTS");
