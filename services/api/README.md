@@ -54,3 +54,7 @@ cutover PR; repointing it is a documented follow-up, not done here.
 
 Checks: `npm run lint`, `npm run typecheck`, `npm test` (integration tests
 run only when `TEST_DATABASE_URL` points at a real PostgreSQL/PostGIS).
+
+Phase 3 profile slice: authenticated `GET /api/v1/profile/me` and
+`PATCH /api/v1/profile/me` read or update the signed-in user's display name
+and area. The profile API does not accept role or phone changes.

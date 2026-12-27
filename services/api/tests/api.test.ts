@@ -2,6 +2,7 @@ import request from "supertest";
 import { createApp } from "../src/app";
 import { loadConfig } from "../src/config";
 import type { JobsRepository } from "../src/modules/jobs/jobs.repository";
+import { signAccessToken } from "../src/modules/auth/tokens";
 
 const config = { nodeEnv: "test" as const, port: 3000, corsOrigins: [] };
 
@@ -57,6 +58,37 @@ describe("phase 1 api", () => {
     const res = await request(createApp(config, stubRepository)).get("/api/v1/nope");
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: { code: "NOT_FOUND", message: "Route not found" } });
+  });
+
+  it("profile reads and updates require authentication", async () => {
+    const app = createApp(config, stubRepository);
+    const getResponse = await request(app).get("/api/v1/profile/me");
+    const patchResponse = await request(app).patch("/api/v1/profile/me").send({ area: "Central" });
+
+    expect(getResponse.status).toBe(401);
+    expect(getResponse.body.error.code).toBe("UNAUTHORISED");
+    expect(patchResponse.status).toBe(401);
+    expect(patchResponse.body.error.code).toBe("UNAUTHORISED");
+  });
+
+  it("profile update rejects empty and unsupported fields", async () => {
+    const jwtSecret = "profile-route-test-secret-at-least-32-chars";
+    const token = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000201",
+      role: "worker",
+      displayName: null,
+      area: null
+    }, jwtSecret);
+    const app = createApp({ ...config, jwtSecret }, stubRepository);
+    const empty = await request(app).patch("/api/v1/profile/me")
+      .set("Authorization", `Bearer ${token}`).send({});
+    const unsupported = await request(app).patch("/api/v1/profile/me")
+      .set("Authorization", `Bearer ${token}`).send({ role: "employer" });
+
+    expect(empty.status).toBe(400);
+    expect(empty.body.error.code).toBe("VALIDATION_ERROR");
+    expect(unsupported.status).toBe(400);
+    expect(unsupported.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("production config fails fast without DATABASE_URL", () => {
