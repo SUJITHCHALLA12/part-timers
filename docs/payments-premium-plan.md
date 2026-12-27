@@ -1,7 +1,7 @@
 # Payments + Premium — implementation plan
 
 Status: **plan only, nothing built** (27 Dec 2026). Owner decisions:
-no cash option, 10% commission to start, premium plans like Fiverr/Upwork/LinkedIn.
+no cash option, 10% commission split 5% client + 5% worker, premium plans like Fiverr/Upwork/LinkedIn.
 Source discussion: https://claude.ai/chat/52d30cbc-5703-3aba-add0-bad705d1acbb
 Note: AGENTS.md pinned decision says "Razorpay later, only after hiring
 is proven" — this plan proposes Cashfree first; that pin changes only
@@ -32,28 +32,31 @@ users — revenue is commission + premium + ads, all inside the app.
 - Fallback if split approval fails: delay payments, launch hiring-only,
   revisit. Do not improvise with personal UPI collection.
 
-## Commission maths (10% to start)
+## Commission maths (10% total, split both sides)
 
-Owner decision (27 Dec 2026): start at **10%** commission. The earlier
-3% idea was dropped — at 3% incl. GST, gateway/payout fees (~₹26 on a
-₹1,000 job) left only ~₹4, so the platform could not be profitable.
-10% is in line with marketplace norms (e.g. Upwork-style take rates);
-revisit only with real volume/fee data and notice to users.
+Owner decision (27 Dec 2026): start at **10% total, split 5% client +
+5% worker** — neither side bears it all, so small-paid jobs stay viable.
+The earlier 3% idea was dropped: at 3% incl. GST, gateway/payout fees
+(~₹26 on a ₹1,000 job) left only ~₹4. 10% is in line with marketplace
+norms (e.g. Upwork-style take rates); revisit only with real volume/fee
+data and notice to users.
 
-Worked example, ₹1,000 job, 10% **including GST** on commission:
+How it works on job wage W: client pays W + 5%, worker receives
+W − 5%, platform commission = 10% of W (including GST, draft).
 
-| Item | Amount |
-|---|---|
-| Employer pays (UPI) | ₹1,000 |
-| Platform commission (10% incl. GST) | ₹100 |
-| Payment gateway + payout fees (approx.) | ~₹26 |
-| **Platform keeps** | **~₹74** |
-| Worker receives | ₹900 |
+| Job wage | Client pays (+5%) | Worker receives (−5%) | Platform (10%) |
+|---|---|---|---|
+| ₹200 | ₹210 | ₹190 | ₹20 |
+| ₹500 | ₹525 | ₹475 | ₹50 |
+| ₹1,000 | ₹1,050 | ₹950 | ₹100 |
 
-So at 10% the margin survives fees, before support/compliance costs.
+On ₹1,000: gateway/payout fees approx. ~₹27 on ₹1,050 charged, so
+platform keeps ~₹73 before support/compliance costs. Both amounts are
+shown upfront — client sees total to pay, worker sees exact take-home
+before applying. No hidden deduction at payout.
+
 Still to decide (owner call, before build): 10% incl. GST vs plus GST,
-any employer service fee on top, and a minimum commission floor so
-tiny jobs are not loss-making.
+and a minimum commission floor so tiny jobs are not loss-making.
 
 Recompute with the provider's actual written fee schedule (UPI, cards,
 netbanking, payout/IMPS/UPI-out, refunds, chargebacks) before locking.
@@ -69,7 +72,7 @@ netbanking, payout/IMPS/UPI-out, refunds, chargebacks) before locking.
 4. On check-out (or employer confirms completion), release is scheduled;
    **auto-release after 24h** if employer does not raise a dispute.
 5. Provider splits: worker payout to verified bank/UPI, platform
-   commission to platform account. Worker sees amount, commission and
+   commission (5% client + 5% worker) to platform account. Worker sees wage, 5% deduction and
    payout status in-app; employer sees receipt/invoice.
 6. Ratings unlock after release.
 
@@ -124,7 +127,7 @@ access till period end; price changes only for new periods with notice.
 Money in paise (integer), timestamps UTC, IDs UUID, append-only ledger.
 
 - `payment_orders` — job, employer, amount_paise, commission_paise,
-  employer_fee_paise, status (created/paid/held/released/refunded/
+  client_commission_paise, worker_commission_paise, status (created/paid/held/released/refunded/
   disputed/failed), provider, provider_order_id, idempotency_key.
 - `payouts` — order, worker, amount_paise, destination (masked),
   provider_payout_id, status, released_at.
@@ -180,7 +183,7 @@ on premium, support time for disputes, accounting/compliance.
 
 ## Open decisions (owner)
 
-- Commission variant: 10% incl. GST vs +GST vs employer fee vs floor.
+- Commission variant: 5%+5% incl. GST vs +GST vs floor.
 - Cancellation/no-show fees; dispute window length (24h proposed).
 - Premium prices and exact perks; free-tier limits.
 - Provider final pick after written terms; launch area pilot size.
