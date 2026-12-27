@@ -163,6 +163,10 @@ export class PgApplicationsRepository implements ApplicationsRepository {
         throw new ApiError(403, "APPLICATION_NOT_OWNED", "You can only manage applicants for your own jobs");
       }
 
+      if (status === "hired" && current.job_status === "filled") {
+        throw new ApiError(409, "JOB_FULL", "This job has reached its hiring limit");
+      }
+
       const allowed = status === "shortlisted"
         ? current.application_status === "applied" && current.job_status === "open"
         : status === "rejected"
