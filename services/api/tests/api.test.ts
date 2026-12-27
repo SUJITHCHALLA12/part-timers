@@ -87,6 +87,40 @@ describe("phase 1 api", () => {
     expect(res.body).toEqual({ error: { code: "NOT_FOUND", message: "Route not found" } });
   });
 
+  it("application routes require worker authorization and validate job ids", async () => {
+    const app = createApp(config, stubRepository);
+    const unauthorised = await request(app).post(
+      "/api/v1/jobs/00000000-0000-4000-8000-000000000101/applications"
+    );
+    expect(unauthorised.status).toBe(401);
+
+    const jwtSecret = "application-route-test-secret-at-least-32-chars";
+    const employerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000301",
+      role: "employer",
+      displayName: null,
+      area: null
+    }, jwtSecret);
+    const workerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000302",
+      role: "worker",
+      displayName: null,
+      area: null
+    }, jwtSecret);
+    const authenticatedApp = createApp({ ...config, jwtSecret }, stubRepository);
+    const forbidden = await request(authenticatedApp)
+      .post("/api/v1/jobs/00000000-0000-4000-8000-000000000101/applications")
+      .set("Authorization", `Bearer ${employerToken}`);
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.body.error.code).toBe("FORBIDDEN");
+
+    const invalidId = await request(authenticatedApp)
+      .post("/api/v1/jobs/not-a-uuid/applications")
+      .set("Authorization", `Bearer ${workerToken}`);
+    expect(invalidId.status).toBe(400);
+    expect(invalidId.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
   it("profile reads and updates require authentication", async () => {
     const app = createApp(config, stubRepository);
     const getResponse = await request(app).get("/api/v1/profile/me");
