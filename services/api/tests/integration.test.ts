@@ -209,6 +209,11 @@ describeDb("postgres/postgis integration", () => {
       expect(withdrawn.status).toBe(200);
       expect(withdrawn.body.data.status).toBe("withdrawn");
 
+      const historyAfterWithdrawal = await request(app).get("/api/v1/applications/me")
+        .set("Authorization", `Bearer ${workerToken}`);
+      expect(historyAfterWithdrawal.body.data).toHaveLength(1);
+      expect(historyAfterWithdrawal.body.data[0].status).toBe("withdrawn");
+
       const withdrawAgain = await request(app)
         .post(`/api/v1/applications/${first.body.data.id}/withdraw`)
         .set("Authorization", `Bearer ${workerToken}`);
