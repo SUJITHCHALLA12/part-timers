@@ -49,6 +49,41 @@ describeDb("postgres/postgis integration", () => {
     } finally { await pool.end(); }
   });
 
+  it("nearby pagination uses exact distance keys without duplicating jobs", async () => {
+    const pool = new Pool({ connectionString: url });
+    const employerId = "00000000-0000-4000-8000-000000000001";
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    const baseLng = 78.0130;
+    const baseLat = 14.9100;
+    try {
+      for (const [index, id] of ids.entries()) {
+        await pool.query(
+          `INSERT INTO jobs (id, employer_id, title, category, description, pay_amount_paise,
+                             pay_period, area, location, status)
+           VALUES ($1, $2, $3, 'test', 'pagination fixture', 10000, 'hour', 'Tadipatri',
+                   ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography, 'open')`,
+          [id, employerId, `Pagination fixture ${index}`, baseLng + 0.001 * (index + 1), baseLat]
+        );
+      }
+
+      const repo = new PgJobsRepository(pool);
+      const query = { lat: baseLat, lng: baseLng, radiusM: 5000, limit: 1 };
+      const first = await repo.listGuestJobs(query);
+      const second = await repo.listGuestJobs({ ...query, cursor: first.nextCursor ?? undefined });
+      const third = await repo.listGuestJobs({ ...query, cursor: second.nextCursor ?? undefined });
+      const pageIds = [...first.jobs, ...second.jobs, ...third.jobs].map((job) => job.id);
+
+      expect(first.jobs).toHaveLength(1);
+      expect(second.jobs).toHaveLength(1);
+      expect(third.jobs).toHaveLength(1);
+      expect(new Set(pageIds).size).toBe(3);
+      expect(pageIds).toEqual(ids);
+    } finally {
+      await pool.query("DELETE FROM jobs WHERE id = ANY($1::uuid[])", [ids]);
+      await pool.end();
+    }
+  });
+
   it("auth: otp sign-in, me, refresh rotation and logout against real tables", async () => {
     const pool = new Pool({ connectionString: url });
     const sent: Array<{ phone: string; code: string }> = [];
