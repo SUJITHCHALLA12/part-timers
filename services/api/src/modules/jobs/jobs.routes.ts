@@ -13,6 +13,8 @@ const querySchema = z.object({
   cursor: z.string().max(512).optional()
 }).refine((v) => (v.lat === undefined) === (v.lng === undefined), {
   message: "lat and lng must be provided together"
+}).refine((v) => v.lat === undefined || v.lat !== 0 || v.lng !== 0, {
+  message: "lat and lng cannot both be zero"
 });
 
 export function jobsRouter(repository?: JobsRepository): Router {

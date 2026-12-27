@@ -21,6 +21,11 @@ describe("vpn location check", () => {
     const res = await request(createApp(config)).post("/api/v1/location/check").send({});
     expect(res.body.data.decision).toBe("allow");
   });
+  it("rejects the unset zero coordinate", async () => {
+    const res = await request(createApp(config)).post("/api/v1/location/check").send({ lat: 0, lng: 0 });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
   it("android vpn transport blocks", () => {
     expect(assess(null, { vpnTransport: true }).decision).toBe("block_location_actions");
   });
