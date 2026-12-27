@@ -38,3 +38,7 @@
   corrected in this pass; phase docs now cite the real topic issues.
 - Node: root `package.json` pins Node 22.x for Vercel; API engines
   allow >=20. AGENTS.md "Node 20 LTS" is a minimum, not the deploy pin.
+
+## 2026-12-27 — Local database hardening
+
+- Kept the local database on PostGIS 16-3.4 to match the API integration-test image, bound its published port to localhost, and made local connection settings configurable. Added a health-check start period and setup/cleanup instructions. These defaults are development-only; production database configuration remains deployment-managed.
