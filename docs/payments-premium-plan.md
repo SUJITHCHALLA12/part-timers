@@ -1,7 +1,7 @@
 # Payments + Premium — implementation plan
 
 Status: **plan only, nothing built** (27 Dec 2026). Owner decisions:
-no cash option, 3% commission, premium plans like Fiverr/Upwork/LinkedIn.
+no cash option, 10% commission to start, premium plans like Fiverr/Upwork/LinkedIn.
 Source discussion: https://claude.ai/chat/52d30cbc-5703-3aba-add0-bad705d1acbb
 Note: AGENTS.md pinned decision says "Razorpay later, only after hiring
 is proven" — this plan proposes Cashfree first; that pin changes only
@@ -32,30 +32,28 @@ users — revenue is commission + premium + ads, all inside the app.
 - Fallback if split approval fails: delay payments, launch hiring-only,
   revisit. Do not improvise with personal UPI collection.
 
-## Commission maths (3%)
+## Commission maths (10% to start)
 
-Owner-set commission: **3%**, deliberately low — taking ₹100–150 per job
-would stop people using the app; small % + volume is the model.
+Owner decision (27 Dec 2026): start at **10%** commission. The earlier
+3% idea was dropped — at 3% incl. GST, gateway/payout fees (~₹26 on a
+₹1,000 job) left only ~₹4, so the platform could not be profitable.
+10% is in line with marketplace norms (e.g. Upwork-style take rates);
+revisit only with real volume/fee data and notice to users.
 
-Worked example, ₹1,000 job, 3% **including GST** on commission:
+Worked example, ₹1,000 job, 10% **including GST** on commission:
 
 | Item | Amount |
 |---|---|
 | Employer pays (UPI) | ₹1,000 |
-| Platform commission (3% incl. GST) | ₹30 |
+| Platform commission (10% incl. GST) | ₹100 |
 | Payment gateway + payout fees (approx.) | ~₹26 |
-| **Platform keeps** | **~₹4** |
-| Worker receives | ₹970 |
+| **Platform keeps** | **~₹74** |
+| Worker receives | ₹900 |
 
-So at 3% incl. GST the margin is nearly wiped out by fees. Options to
-decide (owner call, before build):
-
-1. 3% **plus GST** (commission ₹30 + GST on top).
-2. 3% from worker **plus a small employer service fee** (e.g. ₹20–49/job)
-   shown transparently before posting — recommended to test.
-3. Minimum commission floor per job (e.g. ₹15) so tiny jobs are not
-   loss-making.
-4. Keep pure 3% incl. GST as a launch subsidy, raise later with notice.
+So at 10% the margin survives fees, before support/compliance costs.
+Still to decide (owner call, before build): 10% incl. GST vs plus GST,
+any employer service fee on top, and a minimum commission floor so
+tiny jobs are not loss-making.
 
 Recompute with the provider's actual written fee schedule (UPI, cards,
 netbanking, payout/IMPS/UPI-out, refunds, chargebacks) before locking.
@@ -182,7 +180,7 @@ on premium, support time for disputes, accounting/compliance.
 
 ## Open decisions (owner)
 
-- Commission variant: 3% incl. GST vs +GST vs employer fee vs floor.
+- Commission variant: 10% incl. GST vs +GST vs employer fee vs floor.
 - Cancellation/no-show fees; dispute window length (24h proposed).
 - Premium prices and exact perks; free-tier limits.
 - Provider final pick after written terms; launch area pilot size.

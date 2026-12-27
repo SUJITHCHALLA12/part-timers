@@ -45,7 +45,7 @@
 
 ## 2026-12-27 — Payments and premium (plan only)
 
-- Owner: no cash option; job money flows in-app; commission 3%
+- Owner: no cash option; job money flows in-app; commission 10% to start (3% dropped: fees left ~₹4/₹1,000)
   (variant incl./plus GST, employer fee, floor — pending, see plan).
 - Premium Pro plans for worker and employer, monthly/annual, plus
   AdMob for free tier. Play Store pays nothing for installs/users.
