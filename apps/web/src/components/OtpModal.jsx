@@ -30,7 +30,7 @@ export default function OtpModal({ open, onClose }) {
     try {
       const data = await verifyOtp(phone, otp);
       if (data.token) localStorage.setItem('wc_token', data.token);
-      window.location.reload(); // app resumes pt_intent (post/apply)
+      window.location.assign('account.html'); // resumes pt_intent
     } catch (err) { setError(err.message); setBusy(false); }
   }
 

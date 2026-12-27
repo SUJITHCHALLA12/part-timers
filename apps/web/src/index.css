@@ -1,1 +1,11 @@
-@import "tailwindcss";
+:root{--g:#0F4C3A;--m:#DFF5EA;--o:#F28C28}
+body{margin:0;background:var(--m);color:#14241e;font-family:system-ui,sans-serif}
+header,footer{background:var(--g);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+header a{color:#fff;text-decoration:none}nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.logo{font-weight:700}
+main{max-width:1000px;margin:auto;padding:16px}section{margin:32px 0}.hero{text-align:center}.hero h1{color:var(--g)}
+input,select{padding:10px;margin:4px;border:1px solid #bcd;border-radius:8px}
+main button,nav button{padding:8px 14px;border-radius:8px;border:1px solid var(--g);background:#fff;color:var(--g);cursor:pointer}
+main button.cta,nav button.cta{background:var(--o);border-color:var(--o);color:#14241e;font-weight:600}
+.chips{display:flex;gap:8px;flex-wrap:wrap}main .chips button[aria-pressed=true]{background:var(--g);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:#fff;border-radius:12px;padding:16px;margin:8px 0}.skeleton{height:160px;animation:p 1s infinite alternate}@keyframes p{to{opacity:.4}}
