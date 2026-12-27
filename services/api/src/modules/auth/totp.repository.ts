@@ -23,6 +23,8 @@ export interface TotpRepository {
   /** Increment failed attempts for an MFA token; returns the new count. */
   incrementMfaAttempts(tokenHash: string, expiresAt: Date): Promise<number>;
   getMfaAttempts(tokenHash: string): Promise<number>;
+  /** Mark an MFA token consumed so it cannot be exchanged twice. */
+  consumeMfaToken(tokenHash: string, expiresAt: Date): Promise<void>;
 }
 
 interface TotpRow {
@@ -121,6 +123,14 @@ export class PgTotpRepository implements TotpRepository {
       "SELECT attempts FROM totp_mfa_attempts WHERE token_hash = $1", [tokenHash]);
     return res.rows[0] ? Number(res.rows[0].attempts) : 0;
   }
+
+  async consumeMfaToken(tokenHash: string, expiresAt: Date): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO totp_mfa_attempts (token_hash, attempts, expires_at)
+       VALUES ($1, 999, $2)
+       ON CONFLICT (token_hash) DO UPDATE SET attempts = 999`,
+      [tokenHash, expiresAt]);
+  }
 }
 
 /** In-memory repository for unit tests; same semantics, no persistence. */
@@ -186,5 +196,9 @@ export class MemoryTotpRepository implements TotpRepository {
 
   async getMfaAttempts(tokenHash: string): Promise<number> {
     return this.mfaAttempts.get(tokenHash) ?? 0;
+  }
+
+  async consumeMfaToken(tokenHash: string): Promise<void> {
+    this.mfaAttempts.set(tokenHash, 999);
   }
 }

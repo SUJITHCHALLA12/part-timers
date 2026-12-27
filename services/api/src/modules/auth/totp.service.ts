@@ -167,6 +167,8 @@ export class TotpService {
     if (step !== null) {
       await this.options.repository.setLastUsedStep(claims.sub, step);
     }
+    await this.options.repository.consumeMfaToken(
+      tokenHash, new Date(this.now().getTime() + 5 * 60_000));
     return this.options.issueFullSession(user);
   }
 

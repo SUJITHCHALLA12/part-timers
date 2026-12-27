@@ -246,6 +246,10 @@ describe("totp two-step verification", () => {
     const reused = await request(app).post("/api/v1/auth/totp/verify")
       .send({ mfa_token: gated2.mfa_token, code: recovery[0] });
     expect(reused.status).toBe(401);
+
+    const tokenReuse = await request(app).post("/api/v1/auth/totp/verify")
+      .send({ mfa_token: gated.mfa_token, code: recovery[1] });
+    expect(tokenReuse.status).toBe(429);
   });
 
   it("five wrong codes invalidate the mfa_token", async () => {
