@@ -12,10 +12,7 @@ The marketplace loop works through the API alone: profile, post a job,
 find it nearby, apply, shortlist, hire, complete, rate.
 
 The first v2 slice adds authenticated profile reads and updates for the
-existing display name and area fields (PR #26). The next slice adds
-worker application and withdrawal endpoints with an additive schema
-migration (PR #31). Employer shortlist/reject/hire, job writes, contact
-reveal, completion and ratings remain subsequent slices.
+existing display name and area fields (PR #26). PR #31 adds worker apply and withdrawal endpoints with an additive schema migration. This slice adds authenticated worker application history and connects apply, history, and withdrawal in Flutter. Employer job writes, shortlist/reject/hire, contact reveal, completion and ratings remain subsequent slices.
 
 ## Scope in
 
