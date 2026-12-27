@@ -60,14 +60,14 @@ describeDb("postgres/postgis integration", () => {
         await pool.query(
           `INSERT INTO jobs (id, employer_id, title, category, description, pay_amount_paise,
                              pay_period, area, location, status)
-           VALUES ($1, $2, $3, 'test', 'pagination fixture', 10000, 'hour', 'Tadipatri',
+           VALUES ($1, $2, $3, 'pagination-test', 'pagination fixture', 10000, 'hour', 'Tadipatri',
                    ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography, 'open')`,
           [id, employerId, `Pagination fixture ${index}`, baseLng + 0.001 * (index + 1), baseLat]
         );
       }
 
       const repo = new PgJobsRepository(pool);
-      const query = { lat: baseLat, lng: baseLng, radiusM: 5000, limit: 1 };
+      const query = { lat: baseLat, lng: baseLng, radiusM: 5000, category: 'pagination-test', limit: 1 };
       const first = await repo.listGuestJobs(query);
       const second = await repo.listGuestJobs({ ...query, cursor: first.nextCursor ?? undefined });
       const third = await repo.listGuestJobs({ ...query, cursor: second.nextCursor ?? undefined });
