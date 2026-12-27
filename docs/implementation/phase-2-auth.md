@@ -54,3 +54,17 @@ account deletion flows beyond a documented later requirement.
 Meta template approval and payment-method setup lead time (start early);
 WhatsApp number eligibility (sending number must not be registered in
 the consumer app); OTP cost abuse without caps.
+
+## Update (27 Dec 2026): passkeys and TOTP two-step verification
+
+- WebAuthn passkeys added to the v2 API: creation and login use the
+  device screen lock or biometric (`userVerification: "required"`), no
+  OTP in the passkey flow. OTP remains for first sign-in and account
+  recovery before a passkey exists. Production needs `WEBAUTHN_RP_ID` +
+  `WEBAUTHN_ORIGINS`; Android needs Digital Asset Links on the RP
+  domain (pending, owner step).
+- TOTP authenticator two-step verification added: setup/confirm with
+  one-time recovery codes, login gating via a 5-minute `mfa_token` for
+  both OTP and passkey login, replay protection, attempt caps. OTP
+  fallback does not bypass TOTP when enabled; recovery codes are the
+  recovery story. Production needs `TOTP_ENCRYPTION_KEY`.
