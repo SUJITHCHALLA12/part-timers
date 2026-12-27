@@ -11,7 +11,7 @@ class ApiException implements Exception {
 
 /// The only file that touches HTTP or the stored token.
 class ApiClient {
-  static const _base = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:3000');
+  static const _base = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://part-timers.vercel.app');
   static const _store = FlutterSecureStorage();
 
   Future<String?> get token => _store.read(key: 'wc_token');
