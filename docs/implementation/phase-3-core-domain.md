@@ -1,6 +1,6 @@
 # Phase 3 — Core domain: users, jobs, applications, hiring
 
-Status: ~25%, v2 not started (27 Dec 2026); legacy API already has
+Status: in progress; legacy API already has
 jobs/apply/withdraw/my-posts/applicants to reach parity with.
 Related issues: #3 (applications flow), #4 (profiles/nearby search),
 #8 (fake-job safety), #9 (location privacy). Depends on: Phases 1-2.
@@ -10,6 +10,10 @@ Blocks: Phases 4-6.
 
 The marketplace loop works through the API alone: profile, post a job,
 find it nearby, apply, shortlist, hire, complete, rate.
+
+The first v2 slice adds authenticated profile reads and updates for the
+existing display name and area fields. Role changes, jobs CRUD and
+applications remain subsequent slices.
 
 ## Scope in
 
