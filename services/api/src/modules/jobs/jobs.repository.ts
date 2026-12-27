@@ -115,8 +115,11 @@ export class PgJobsRepository implements JobsRepository {
     let nextCursor: string | null = null;
     if (rows.length > query.limit && page.length > 0) {
       const last = page[page.length - 1];
+      const lastRow = rows[page.length - 1];
       nextCursor = encodeCursor({
-        d: last.distance_m === null ? null : Number(last.distance_m),
+        // Keep the exact SQL sort key in the opaque cursor. The public
+        // distance is rounded for privacy and cannot safely paginate rows.
+        d: lastRow.distance_m === null ? null : Number(lastRow.distance_m),
         c: new Date(last.created_at as string).toISOString(),
         id: String(last.id)
       });
