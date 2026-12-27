@@ -110,7 +110,7 @@ class GuestJobDetail extends ConsumerWidget {
       } on StateError catch (error) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(error.message ?? 'Sign in to apply.')),
+            SnackBar(content: Text(error.message.toString())),
           );
         }
       }
