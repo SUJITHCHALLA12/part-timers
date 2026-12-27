@@ -25,10 +25,11 @@ Status as of 27 Dec 2026. Phase status lives in
 
 ## In progress elsewhere
 
-4. **Phase 1 finish + Phase 2 auth.** Production wiring/cutover
-   checklist for the v2 API, then WhatsApp OTP + JWT sessions on v2
-   ([phase-2-auth.md](phase-2-auth.md), issue #2). Legacy API keeps
-   serving production until cutover parity is proven.
+4. **Phase 1 finish + Phase 3 core domain.** Phase 2 OTP/JWT code is
+   merged (PR #22), and the first Phase 3 profile read/update slice is
+   merged (PR #26). Next API work is jobs and applications, with additive
+   migrations and real PostGIS integration proof. The legacy API keeps
+   serving production until v2 cutover parity is proven.
 5. **WhatsApp OTP real-send setup** (owner step, issue #2). Template
    `part_timers_otp` is approved/active; a real send still needs the
    test recipient / permanent token setup in Meta and env vars set
@@ -78,15 +79,15 @@ Status as of 27 Dec 2026. Phase status lives in
 
 ## Ready-to-paste prompts
 
-Phase 3 kickoff (after Phase 2 lands):
+Phase 3 next slice (with a working PostGIS test database):
 
 ```text
 Read AGENTS.md and docs/implementation/phase-3-core-domain.md.
-Build the v2 core domain on one branch: profiles, jobs CRUD,
-applications state machine, contact reveal after hire only,
-ratings. Authorisation + privacy tests for every transition.
-Legacy API untouched. Short commits, PR against main, no merge
-without owner approval. Report built vs stubbed + verification.
+Continue v2 Phase 3 in small slices: authenticated worker apply and
+withdraw with an additive applications migration, then employer job
+posting and review transitions. Use real PostGIS integration tests for
+database work. Keep the legacy API untouched. Report what is built,
+stubbed, and verified.
 ```
 
 CI/audit hardening (after workflows permission):
