@@ -93,6 +93,8 @@ describe("phase 1 api", () => {
       "/api/v1/jobs/00000000-0000-4000-8000-000000000101/applications"
     );
     expect(unauthorised.status).toBe(401);
+    const unauthorisedList = await request(app).get("/api/v1/applications/me");
+    expect(unauthorisedList.status).toBe(401);
 
     const jwtSecret = "application-route-test-secret-at-least-32-chars";
     const employerToken = signAccessToken({
@@ -113,6 +115,10 @@ describe("phase 1 api", () => {
       .set("Authorization", `Bearer ${employerToken}`);
     expect(forbidden.status).toBe(403);
     expect(forbidden.body.error.code).toBe("FORBIDDEN");
+    const employerList = await request(authenticatedApp).get("/api/v1/applications/me")
+      .set("Authorization", `Bearer ${employerToken}`);
+    expect(employerList.status).toBe(403);
+    expect(employerList.body.error.code).toBe("FORBIDDEN");
 
     const invalidId = await request(authenticatedApp)
       .post("/api/v1/jobs/not-a-uuid/applications")
