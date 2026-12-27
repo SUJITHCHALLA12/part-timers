@@ -39,17 +39,11 @@ class _ProfileSetupState extends ConsumerState<ProfileSetupScreen> {
       await context.push<bool>('/login');
       return;
     }
-
-    setState(() {
-      saving = true;
-      error = null;
-    });
+    setState(() { saving = true; error = null; });
     try {
       await saveMyProfile(ref, displayName: displayName, area: workerArea);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile saved.')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved.')));
         context.pop();
       }
     } catch (failure) {
@@ -65,34 +59,24 @@ class _ProfileSetupState extends ConsumerState<ProfileSetupScreen> {
     final profile = ref.watch(myProfileProvider);
     if (!loaded && profile.hasValue) {
       loaded = true;
-      name.text =
-          profile.valueOrNull?.displayName ?? session.valueOrNull?.name ?? '';
+      name.text = profile.valueOrNull?.displayName ?? session.valueOrNull?.name ?? '';
       area.text = profile.valueOrNull?.area ?? '';
     }
     final signedIn = session.valueOrNull != null;
-
     return Scaffold(
       appBar: AppBar(title: const Text('Your profile')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (profile.isLoading && signedIn) const LinearProgressIndicator(),
         if (profile.hasError && signedIn) ...[
           Text(errorText(profile.error!)),
-          TextButton(
-            onPressed: () => ref.invalidate(myProfileProvider),
-            child: const Text('Reload profile'),
-          ),
+          TextButton(onPressed: () => ref.invalidate(myProfileProvider), child: const Text('Reload profile')),
         ],
         if (!signedIn)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.lock_outline),
-              title: const Text('Sign in to save your profile'),
-              trailing: FilledButton(
-                onPressed: () => context.push('/login'),
-                child: const Text('Sign in'),
-              ),
-            ),
-          ),
+          Card(child: ListTile(
+            leading: const Icon(Icons.lock_outline),
+            title: const Text('Sign in to save your profile'),
+            trailing: FilledButton(onPressed: () => context.push('/login'), child: const Text('Sign in')),
+          )),
         TextField(
           controller: name,
           textCapitalization: TextCapitalization.words,
@@ -102,13 +86,11 @@ class _ProfileSetupState extends ConsumerState<ProfileSetupScreen> {
         TextField(
           controller: area,
           textCapitalization: TextCapitalization.words,
-          decoration:
-              const InputDecoration(labelText: 'Your area (not exact address)'),
+          decoration: const InputDecoration(labelText: 'Your area (not exact address)'),
         ),
         if (error != null) ...[
           const SizedBox(height: 12),
-          Text(error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ],
         const SizedBox(height: 20),
         FilledButton(
@@ -129,101 +111,61 @@ class WorkerDashboard extends ConsumerWidget {
     final stub = ref.watch(stubProvider);
     final profile = ref.watch(myProfileProvider);
     final jobs = ref.watch(jobsProvider((q: '', category: null)));
-    final active =
-        stub.applications.where((a) => a.status != 'withdrawn').length;
+    final active = stub.applications.where((a) => a.status != 'withdrawn').length;
     final name = profile.valueOrNull?.displayName ?? session.valueOrNull?.name;
     return Scaffold(
       appBar: AppBar(title: const Text('Part-Timers'), actions: [
-        IconButton(
-            tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => context.push('/notifications')),
-        IconButton(
-            tooltip: 'Saved jobs',
-            icon: const Icon(Icons.bookmark_outline),
-            onPressed: () => context.push('/saved')),
+        IconButton(tooltip: 'Notifications', icon: const Icon(Icons.notifications_outlined), onPressed: () => context.push('/notifications')),
+        IconButton(tooltip: 'Saved jobs', icon: const Icon(Icons.bookmark_outline), onPressed: () => context.push('/saved')),
       ]),
       body: RefreshIndicator(
-        onRefresh: () =>
-            ref.refresh(jobsProvider((q: '', category: null)).future),
-        child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                  name == null || name.isEmpty
-                      ? 'Find part-time work near you'
-                      : 'Namaste, $name',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 12),
-              if (profile.valueOrNull?.complete != true)
-                Card(
-                    child: ListTile(
-                  leading: const Icon(Icons.person_outline),
-                  title: const Text('Complete your profile'),
-                  subtitle: const Text('Employers nearby can find you faster.'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/profile-setup'),
-                )),
-              Row(children: [
-                Expanded(
-                    child: _SummaryCard(
-                        label: 'Applications',
-                        value: '$active',
-                        icon: Icons.assignment_outlined,
-                        onTap: () => context.push('/applications'))),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: _SummaryCard(
-                        label: 'Saved',
-                        value: '${stub.savedIds.length}',
-                        icon: Icons.bookmark_outline,
-                        onTap: () => context.push('/saved'))),
-              ]),
-              const SizedBox(height: 8),
-              Card(
-                  child: ListTile(
-                leading: const Icon(Icons.work_outline),
-                title: const Text('Hire help instead?'),
-                subtitle: const Text('Post a part-time job near you.'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/employer'),
-              )),
-              const SizedBox(height: 16),
-              Text('Jobs near you',
-                  style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              ...jobs.when(
-                loading: () => const [
-                  LinearProgressIndicator(),
-                  Text('Loading jobs. This can take a while on slow networks.')
-                ],
-                error: (e, _) => [
-                  const Text('Could not load jobs. Check your connection.'),
-                  FilledButton(
-                      onPressed: () =>
-                          ref.invalidate(jobsProvider((q: '', category: null))),
-                      child: const Text('Try again')),
-                ],
-                data: (list) => list.isEmpty
-                    ? const [
-                        Text(
-                            'No open jobs right now. Pull down to refresh, or widen your area.')
-                      ]
-                    : [for (final j in list.take(10)) JobCard(job: j)],
-              ),
-            ]),
+        onRefresh: () => ref.refresh(jobsProvider((q: '', category: null)).future),
+        child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
+          Text(name == null || name.isEmpty ? 'Find part-time work near you' : 'Namaste, $name',
+              style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 12),
+          if (profile.valueOrNull?.complete != true)
+            Card(child: ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('Complete your profile'),
+              subtitle: const Text('Employers nearby can find you faster.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/profile-setup'),
+            )),
+          Row(children: [
+            Expanded(child: _SummaryCard(label: 'Applications', value: '$active', icon: Icons.assignment_outlined, onTap: () => context.push('/applications'))),
+            const SizedBox(width: 12),
+            Expanded(child: _SummaryCard(label: 'Saved', value: '${stub.savedIds.length}', icon: Icons.bookmark_outline, onTap: () => context.push('/saved'))),
+          ]),
+          const SizedBox(height: 8),
+          Card(child: ListTile(
+            leading: const Icon(Icons.work_outline),
+            title: const Text('Hire help instead?'),
+            subtitle: const Text('Post a part-time job near you.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/employer'),
+          )),
+          const SizedBox(height: 16),
+          Text('Jobs near you', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          ...jobs.when(
+            loading: () => const [LinearProgressIndicator(), Text('Loading jobs. This can take a while on slow networks.')],
+            error: (e, _) => [
+              const Text('Could not load jobs. Check your connection.'),
+              FilledButton(onPressed: () => ref.invalidate(jobsProvider((q: '', category: null))), child: const Text('Try again')),
+            ],
+            data: (list) => list.isEmpty
+                ? const [Text('No open jobs right now. Pull down to refresh, or widen your area.')]
+                : [for (final j in list.take(10)) JobCard(job: j)],
+          ),
+        ]),
       ),
     );
   }
 }
 
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard(
-      {required this.label,
-      required this.value,
-      required this.icon,
-      required this.onTap});
+  const _SummaryCard({required this.label, required this.value, required this.icon, required this.onTap});
   final String label, value;
   final IconData icon;
   final VoidCallback onTap;
@@ -238,7 +180,7 @@ class _SummaryCard extends StatelessWidget {
       );
 }
 
-/// Screen 7 â€” my applications (stub).
+/// Screen 7 — my applications (stub).
 class ApplicationsScreen extends ConsumerWidget {
   const ApplicationsScreen({super.key});
   @override
@@ -257,8 +199,7 @@ class ApplicationsScreen extends ConsumerWidget {
           : ListView(padding: const EdgeInsets.all(16), children: [
               const StubBanner(),
               for (final a in apps)
-                Card(
-                    child: ListTile(
+                Card(child: ListTile(
                   title: Text(a.title),
                   subtitle: Text('${a.pay}\n${a.area}'),
                   isThreeLine: true,
@@ -266,14 +207,9 @@ class ApplicationsScreen extends ConsumerWidget {
                       ? const Chip(label: Text('Withdrawn'))
                       : PopupMenuButton<String>(
                           onSelected: (v) {
-                            if (v == 'withdraw')
-                              ref.read(stubProvider.notifier).withdraw(a.id);
+                            if (v == 'withdraw') ref.read(stubProvider.notifier).withdraw(a.id);
                           },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                                value: 'withdraw',
-                                child: Text('Withdraw application'))
-                          ],
+                          itemBuilder: (_) => const [PopupMenuItem(value: 'withdraw', child: Text('Withdraw application'))],
                           child: Chip(label: Text(a.status)),
                         ),
                 )),
@@ -282,7 +218,7 @@ class ApplicationsScreen extends ConsumerWidget {
   }
 }
 
-/// Screen 8 â€” saved jobs. Saved ids are local; job data re-fetched real.
+/// Screen 8 — saved jobs. Saved ids are local; job data re-fetched real.
 class SavedJobsScreen extends ConsumerWidget {
   const SavedJobsScreen({super.key});
   @override
@@ -306,8 +242,7 @@ class SavedJobsScreen extends ConsumerWidget {
                 title: 'Could not load saved jobs',
                 text: 'Check your connection and try again.',
                 action: 'Try again',
-                onAction: () =>
-                    ref.invalidate(jobsProvider((q: '', category: null))),
+                onAction: () => ref.invalidate(jobsProvider((q: '', category: null))),
               ),
               data: (list) {
                 final shown = list.where((j) => saved.contains(j.id)).toList();
@@ -318,12 +253,9 @@ class SavedJobsScreen extends ConsumerWidget {
                     text: 'They may have been filled or closed.',
                   );
                 }
-                return ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [for (final j in shown) JobCard(job: j)]);
+                return ListView(padding: const EdgeInsets.all(16), children: [for (final j in shown) JobCard(job: j)]);
               },
             ),
     );
   }
 }
-
