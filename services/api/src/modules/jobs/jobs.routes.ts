@@ -6,7 +6,7 @@ import type { JobsRepository } from "./jobs.repository";
 const querySchema = z.object({
   lat: z.coerce.number().min(-90).max(90).optional(),
   lng: z.coerce.number().min(-180).max(180).optional(),
-  radius_m: z.coerce.number().int().min(100).max(50000).default(10000),
+  radius_m: z.coerce.number().int().min(1000).max(50000).default(10000),
   category: z.string().trim().min(1).max(60).optional(),
   q: z.string().trim().min(1).max(80).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
