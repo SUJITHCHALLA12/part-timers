@@ -9,6 +9,8 @@ import { requestContext } from "./middleware";
 import { healthRouter } from "./modules/health/health.routes";
 import { PgJobsRepository, type JobsRepository } from "./modules/jobs/jobs.repository";
 import { jobsRouter } from "./modules/jobs/jobs.routes";
+import { employerJobsRouter } from "./modules/jobs/employer-jobs.routes";
+import type { EmployerJobsRepository } from "./modules/jobs/jobs.repository";
 import { PgAuthRepository, type AuthRepository } from "./modules/auth/auth.repository";
 import { authRouter } from "./modules/auth/auth.routes";
 import { AuthService } from "./modules/auth/auth.service";
@@ -32,6 +34,7 @@ export interface AppDeps {
   ipIntelProvider?: IpIntelProvider;
   profilesRepository?: ProfilesRepository;
   applicationsRepository?: ApplicationsRepository;
+  employerJobsRepository?: EmployerJobsRepository;
   passkeyRepository?: PasskeyRepository;
   webAuthnLib?: WebAuthnLib;
   totpRepository?: TotpRepository;
@@ -112,6 +115,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgApplicationsRepository(getPool(config.databaseUrl))
     : undefined);
   app.use("/api/v1", applicationsRouter(applicationsRepository, jwtSecret ?? ""));
+  const employerJobsRepository = deps.employerJobsRepository ?? (config.databaseUrl
+    ? new PgJobsRepository(getPool(config.databaseUrl))
+    : undefined);
+  app.use("/api/v1", employerJobsRouter(employerJobsRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;

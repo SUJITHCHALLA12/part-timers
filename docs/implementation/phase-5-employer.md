@@ -1,8 +1,6 @@
 # Phase 5 — Employer flows
 
-Status: ~25%, partial (27 Dec 2026). Post-a-job and applicant
-review exist on web/mobile against the legacy API; hire/rate loop
-and v2 wiring are this phase. Related issues: #3, #8.
+Status: partial (27 Dec 2026). The v2 API can create jobs; web/mobile posting and applicant review still use legacy/local flows. Hire/rate and the remaining v2 wiring are this phase. Related issues: #3, #8.
 Depends on: Phases 3-4. Blocks: Phase 6 launch.
 
 ## Goal
