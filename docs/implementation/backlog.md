@@ -61,7 +61,7 @@ Status as of 27 Dec 2026. Phase status lives in
 - [ ] API CI green on `main`, including PostGIS integration tests
 - [ ] Managed PostgreSQL/PostGIS provisioned; `DATABASE_URL` set as a
       secret where the v2 API runs; migrations applied there
-- [ ] Parity check: guest jobs, OTP, apply/post flows against v2
+- [ ] Parity check: guest jobs, OTP, worker apply/history, and employer post/review flows against v2
 - [ ] Web/mobile pointed at `/api/v1` behind a flag, legacy fallback
 - [ ] Health/uptime check on `/api/v1/health`; logs PII-free verified
 - [ ] Cutover PR separate from feature PRs; rollback = flag off
