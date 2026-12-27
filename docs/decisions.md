@@ -7,6 +7,18 @@
 - `infra/docker-compose.yml` provides local PostgreSQL 16 + PostGIS for the v2 API (Phase 1, PR #19).
 - Environment variables are documented in `services/api/.env.example`, next to the API that reads them.
 
+## 27 Dec 2026 (PRs #16-#19)
+
+- D1: React + Vite web replaces the vanilla client (PR #17, fix PR #18);
+  web is not frozen. Full dashboard iteration pending owner approval.
+- D2: Mobile wired to the legacy API first (PR #16/#18); v2 cutover later,
+  after Phase 2/3 reach parity.
+- D3: Phone reveal timing — legacy reveals before hire, plan says after
+  confirmed hire. OWNER DECISION PENDING; privacy rule in AGENTS.md s7
+  (after hire) stands until changed here.
+- D4: Hosted Postgres provider/budget — OWNER DECISION PENDING.
+- D5: One app with role switch; launch city — OWNER DECISION PENDING.
+
 ## 2026-12-27 — status and decision updates
 
 - Web: the "vanilla client, freeze features until Phase 6" decision is

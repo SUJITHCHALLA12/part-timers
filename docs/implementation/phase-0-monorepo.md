@@ -1,5 +1,7 @@
 # Phase 0 — Monorepo setup and cleanup
 
+
+Issues: #2 (setup), #9 (duplicate web), #10 (mobile stub labelling).
 Status: ~70%, in progress (27 Dec 2026). Related issues: #6 (tests/CI).
 Depends on: nothing. Blocks: every later phase.
 

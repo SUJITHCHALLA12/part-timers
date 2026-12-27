@@ -91,8 +91,8 @@ hire, only to the two parties.
   place, headcount); applicant list sorts by distance/rating/availability
   with one-tap shortlist/hire. Same app, role switch — not a second app.
 - Website: discovery and trust. Guest browsing with search/categories/
-  featured jobs; sign in only to act. No sign-up wall. React site
-  (PR #17) superseded the frozen vanilla client — see decisions.md.
+  featured jobs (React, PR #17); sign in only to act. No sign-up wall.
+  Dashboard iteration pending owner approval.
 - API: predictable REST, snake_case fields, ISO-8601 UTC times, money in
   paise, stable error codes clients can map to localised messages.
 - Every screen ships loading, empty and error states. Empty nearby feed
@@ -101,7 +101,7 @@ hire, only to the two parties.
 ## Decisions (recommended defaults; record changes in docs/)
 
 1. One app with worker/employer role switch — yes.
-2. Web frozen until Phase 6 — SUPERSEDED 27 Dec 2026 (React site, PR #17).
+2. Web rebuilt in React (PR #17), not frozen; dashboards pending approval.
 3. Replace SQLite MVP in Phase 1, keep routes compatible where sane — yes.
 4. Launch geography: one city/area first (owner to choose which).
 5. OTP provider: Meta WhatsApp Cloud API direct; no Twilio/Firebase Auth.

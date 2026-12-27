@@ -24,12 +24,19 @@ Phase 4 rewires it to the v2 API (see
 
 ```sh
 flutter pub get
-flutter run --dart-define=API_BASE_URL=https://your-backend.example.com
+flutter run
+flutter analyze --no-fatal-infos
 flutter test
 ```
 
+Default API base is `https://part-timers.vercel.app`; override with
+`--dart-define=API_BASE_URL=http://<host>:3000` for local dev.
+Mock data only with `--dart-define=USE_MOCK=true`.
+
+## Placeholders (no API yet)
+
+Earnings, offers and messaging are placeholder UI. Nearby jobs are not
+location-filtered yet. Never commit secrets.
 The API today is the legacy SQLite service, not the v2 API. Its auth
 endpoints are `/api/otp/send` and `/api/otp/verify`. Never commit
-secrets; pass the API base URL via `--dart-define`. The default URL
-is configured for an Android emulator; use your machine's LAN address
-for a physical device.
+secrets; pass the API base URL via `--dart-define`. 

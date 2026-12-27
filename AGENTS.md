@@ -76,7 +76,7 @@ in India — rate-limit and cap OTP sends per number/IP.
 
 - `apps/mobile` — Flutter app (`lib/screens`, `lib/data`, `lib/services` today; feature-first refactor is Phase 4 scope)
 - `apps/web` — website client (canonical; no root-level copy)
-- `services/api` — Express API (one module per domain)
+- `services/api` — legacy JS API (`server.js`) + v2 TypeScript API (`src/`)
 - `services/api/migrations` — numbered SQL files; never edit an applied
   migration, add a new one
 - `infra` — local/dev infrastructure (e.g. Postgres/PostGIS compose)
@@ -143,10 +143,10 @@ status, then your phase doc, then code.
 ## 10. Technical conventions (pinned; carry over from earlier AGENTS.md)
 
 - Versions: Node 20 LTS, PostgreSQL 16 + PostGIS, Flutter stable.
-  Mobile state: Riverpod; HTTP: dio; routing: go_router; location:
-  geolocator; maps only if a later decision adds them (Phase 4 is
-  list-first). API validation: Zod; tests: Jest + supertest (API),
-  flutter test (mobile). New dependencies still need PR justification.
+  Mobile today: `http`, `flutter_secure_storage`, `connectivity_plus`,
+  ad-hoc navigation. Riverpod/dio/go_router/geolocator are a Phase 4
+  migration decision, not current code. API validation: Zod; tests:
+  Jest (API), flutter test (mobile). New dependencies need PR justification.
 - Geography: locations are `geography(Point,4326)` with a GiST index;
   nearby search uses `ST_DWithin`, ordering `ST_Distance`; distances
   returned in metres and rounded before display.

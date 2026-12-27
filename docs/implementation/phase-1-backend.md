@@ -1,5 +1,7 @@
 # Phase 1 — Backend foundation
 
+Status 27 Dec 2026: code merged PR #19; acceptance pending CI PostGIS green + audit.
+
 Status: ~85%, merged in PR #19 (`3e5b622`, 27 Dec 2026); finishing
 (CI/PostGIS proof, production wiring) in progress. Related issues:
 #4 (profiles/nearby search), #6 (tests/CI). Depends on: Phase 0.

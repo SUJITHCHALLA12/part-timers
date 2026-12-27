@@ -36,6 +36,20 @@ In short: if the job needs a person to physically be there, Part-Timers is the p
 
 ## Current code
 
+Status at 27 Dec 2026 (PRs #16-#19 merged):
+
+| Part | Built | Stubbed / planned |
+|---|---|---|
+| Legacy API (`services/api/server.js`) | Express + SQLite, WhatsApp OTP, guest jobs, apply/post flows; serves production on Vercel | Ephemeral DB; hosted Postgres pending |
+| Web (`apps/web`) | React + Vite landing, `account.html` signed-in app | Full pre/post-login dashboards; testimonials placeholder |
+| Mobile (`apps/mobile`) | Flutter screens wired to legacy API, OTP login, signed APK workflow | Earnings/offers/messages placeholders; nearby not location-filtered |
+| v2 API (`services/api/src/`) | TypeScript Express, PostgreSQL/PostGIS, health + guest jobs, Jest tests | Not production-wired; auth and core domain are Phases 2-3 |
+
+Live: https://part-timers.vercel.app/ ·
+APK: https://github.com/SUJITHCHALLA12/part-timers/releases/download/v0.1.0/part-timers-v0.1.0.apk
+Phase plan: [`docs/implementation/`](docs/implementation/README.md)
+
+
 - `services/api` contains two APIs: the legacy Node.js/Express + SQLite MVP (WhatsApp OTP, serves production today) and the Phase 1 TypeScript v2 API in `services/api/src/` (PostgreSQL/PostGIS, PR #19) which is not wired to production traffic yet.
 - `apps/web` contains the Vite + React website (PR #17), live on Vercel, using the legacy API.
 - `apps/mobile` contains the Flutter app (PR #16): real screens, partial legacy-API wiring, labelled placeholders for earnings/messages/notifications.
