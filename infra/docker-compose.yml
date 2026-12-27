@@ -1,4 +1,22 @@
-# Placeholder for local infrastructure.
-# The API currently runs directly with Node.js (see services/api).
-# Add services here when containerised local development is introduced.
-services: {}
+# Local development only: PostgreSQL 16 + PostGIS for the Phase 1 API.
+# Start: docker compose -f infra/docker-compose.yml up -d
+# Then:  cd services/api && DATABASE_URL=postgres://part_timers:part_timers_dev@localhost:5432/part_timers npm run migrate && DATABASE_URL=postgres://part_timers:part_timers_dev@localhost:5432/part_timers npm run seed
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: part_timers
+      POSTGRES_PASSWORD: part_timers_dev
+      POSTGRES_DB: part_timers
+    ports:
+      - "5432:5432"
+    volumes:
+      - part_timers_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U part_timers -d part_timers"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  part_timers_db:
