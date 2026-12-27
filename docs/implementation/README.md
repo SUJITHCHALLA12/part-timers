@@ -11,8 +11,8 @@ each phase doc below is self-contained enough to execute from its issue.
 |---|---|---|---|---|
 | 0 | [phase-0-monorepo.md](phase-0-monorepo.md) | ~70% — in progress | root `/web` gone, PostGIS compose, API tests exist; API CI not on `main` yet | Clean monorepo, tooling, tests, CI |
 | 1 | [phase-1-backend.md](phase-1-backend.md) | ~85% — merged, finishing | PR #19 (`3e5b622`); CI/PostGIS proof + prod wiring pending, in progress | TypeScript API + Postgres/PostGIS |
-| 2 | [phase-2-auth.md](phase-2-auth.md) | ~20% — in progress | legacy WhatsApp OTP live; v2 auth in progress | WhatsApp OTP + JWT sessions |
-| 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | ~25% — not started (v2) | legacy jobs/apply flows exist; v2 domain not built | Users, jobs, applications, hiring |
+| 2 | [phase-2-auth.md](phase-2-auth.md) | merged; owner setup pending | PR #22 — WhatsApp OTP + rotating JWT sessions merged; real-send setup remains an owner step | WhatsApp OTP + JWT sessions |
+| 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | in progress | authenticated profile read/update is the first v2 slice; jobs and applications remain | Users, jobs, applications, hiring |
 | 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | ~30% — partial | PR #16 screens, legacy wiring + placeholders | Worker app: nearby feed, apply |
 | 5 | [phase-5-employer.md](phase-5-employer.md) | ~25% — partial | web/mobile post-job on legacy API | Employer post/review/hire/rate |
 | 6 | [phase-6-launch.md](phase-6-launch.md) | ~5% — not started | Android APK workflow exists; signing suspect open | FCM, ratings polish, Play Store |
