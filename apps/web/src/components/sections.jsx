@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 export const Header = ({ signIn }) => (
-  <header><a className="logo" href="./">Part-Timers</a><nav><a href="#jobs">Jobs</a><a href="#how">How it works</a>
+  <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav><a href="#jobs">Jobs</a><a href="#how">How it works</a>
     <button onClick={() => signIn('post')}>Post a job</button><button className="cta" onClick={() => signIn()}>Sign in</button></nav></header>);
 export const Hero = ({ query, setQuery }) => (
   <section className="hero"><h1>Find part-time work near you</h1><p>Browse open jobs from local employers. No sign-in needed.</p>
@@ -27,4 +27,4 @@ export function Earnings() {
 export const Testimonials = () => <section><h2>Testimonials</h2><div className="card">Placeholder: real user feedback will appear here.</div></section>;
 export const FAQ = () => (
   <section><h2>FAQ</h2>{[['Do I need an account to browse?', 'No.'], ['How do I apply?', 'Sign in with a one-time code sent to your phone.'], ['How do I post a job?', 'Tap Post a job and sign in.']].map(([q, a]) => <details className="card" key={q}><summary>{q}</summary><p>{a}</p></details>)}</section>);
-export const Footer = () => <footer>Part-Timers · local part-time work</footer>;
+export const Footer = () => <footer><img src="/logo.svg" alt="" width="28" height="28" /> Part-Timers · local part-time work</footer>;

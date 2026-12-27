@@ -51,6 +51,45 @@ jobs:
             cp /tmp/mobile-pubspec.yaml pubspec.yaml
           fi
 
+      - name: Apply final logo icon
+        run: |
+          python3 <<'PY'
+          import base64, pathlib
+          src = pathlib.Path("assets/icon")
+          res = pathlib.Path("android/app/src/main/res")
+          sources = sorted(src.glob("*.png.b64"))
+          if len(sources) != 6:
+              raise SystemExit(f"Expected 6 icon files in {src}, found {len(sources)}")
+          for source in sources:
+              stem = source.name.removesuffix(".png.b64")
+              if stem.endswith("_foreground"):
+                  dest = res / "drawable-xxxhdpi/ic_launcher_foreground.png"
+              else:
+                  density = stem.rsplit("_", 1)[1]
+                  dest = res / f"mipmap-{density}/ic_launcher.png"
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(base64.b64decode("".join(source.read_text().split())))
+              print(f"Wrote {dest} from {source}")
+          adaptive = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background" />\n'
+              '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
+              '</adaptive-icon>\n'
+          )
+          folder = res / "mipmap-anydpi-v26"
+          folder.mkdir(parents=True, exist_ok=True)
+          for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              (folder / name).write_text(adaptive)
+          values = res / "values"
+          values.mkdir(parents=True, exist_ok=True)
+          (values / "ic_launcher_background.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+              '    <color name="ic_launcher_background">#037E41</color>\n</resources>\n'
+          )
+          print("Applied final logo adaptive icon.")
+          PY
+
       - name: Configure release signing and app name
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

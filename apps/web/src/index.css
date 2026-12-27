@@ -1,7 +1,7 @@
 :root{--g:#0F4C3A;--m:#DFF5EA;--o:#F28C28}
 body{margin:0;background:var(--m);color:#14241e;font-family:system-ui,sans-serif}
 header,footer{background:var(--g);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
-header a{color:#fff;text-decoration:none}nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.logo{font-weight:700}
+header a{color:#fff;text-decoration:none}nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.logo{font-weight:700;display:flex;align-items:center;gap:8px}.logo img,footer img{border-radius:9px;vertical-align:middle}
 main{max-width:1000px;margin:auto;padding:16px}section{margin:32px 0}.hero{text-align:center}.hero h1{color:var(--g)}
 input,select{padding:10px;margin:4px;border:1px solid #bcd;border-radius:8px}
 main button,nav button{padding:8px 14px;border-radius:8px;border:1px solid var(--g);background:#fff;color:var(--g);cursor:pointer}

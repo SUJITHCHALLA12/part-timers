@@ -1,5 +1,7 @@
 # Part-Timers (part-timers)
 
+<p align="center"><img src="assets/logo.svg" alt="Part-Timers logo" width="160" /></p>
+
 **Part-Timers is a location-first platform for part-time jobs in India.** It connects people looking for flexible, nearby part-time work with individuals and businesses who need reliable help close to them.
 
 The idea is simple: a job should be easy to reach. Workers see opportunities near their location, and employers find people who can actually turn up — without long commutes, middlemen, or endless searching.
