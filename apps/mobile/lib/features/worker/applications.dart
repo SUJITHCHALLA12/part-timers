@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/session.dart';
-import '../jobs/data.dart';
 
 class WorkerApplication {
   const WorkerApplication({
@@ -46,11 +45,9 @@ class WorkerApplication {
 final applicationsProvider = FutureProvider.autoDispose<List<WorkerApplication>>((ref) async {
   final signedIn = await ref.watch(sessionProvider.future);
   if (signedIn == null) return const [];
-  final options = await ref.read(sessionProvider.notifier).authenticatedOptions();
-  final response = await ref.read(dioProvider).get<Map<String, dynamic>>(
-        '/api/v1/applications/me',
-        options: options,
-      );
+  final response = await ref
+      .read(sessionProvider.notifier)
+      .getAuthed<Map<String, dynamic>>('/api/v1/applications/me');
   final rows = response.data?['data'] as List? ?? const [];
   return [
     for (final row in rows)
@@ -59,19 +56,15 @@ final applicationsProvider = FutureProvider.autoDispose<List<WorkerApplication>>
 });
 
 Future<void> applyToJob(WidgetRef ref, String jobId) async {
-  final options = await ref.read(sessionProvider.notifier).authenticatedOptions();
-  await ref.read(dioProvider).post(
-        '/api/v1/jobs/$jobId/applications',
-        options: options,
-      );
+  await ref
+      .read(sessionProvider.notifier)
+      .postAuthed('/api/v1/jobs/$jobId/applications');
   ref.invalidate(applicationsProvider);
 }
 
 Future<void> withdrawApplication(WidgetRef ref, String applicationId) async {
-  final options = await ref.read(sessionProvider.notifier).authenticatedOptions();
-  await ref.read(dioProvider).post(
-        '/api/v1/applications/$applicationId/withdraw',
-        options: options,
-      );
+  await ref
+      .read(sessionProvider.notifier)
+      .postAuthed('/api/v1/applications/$applicationId/withdraw');
   ref.invalidate(applicationsProvider);
 }
