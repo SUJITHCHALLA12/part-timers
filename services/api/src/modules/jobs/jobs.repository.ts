@@ -1,5 +1,6 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
+import { normalizeCategory } from "./categories";
 
 export interface GuestJob {
   id: string;
@@ -179,7 +180,7 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
        RETURNING id, title, category, description, pay_amount_paise, pay_period,
                  area, starts_at, ends_at, headcount, status, created_at`,
       [
-        employerId, input.title, input.category, input.description, input.pay_amount_paise,
+        employerId, input.title, normalizeCategory(input.category), input.description, input.pay_amount_paise,
         input.pay_period, input.area, input.lng, input.lat, input.starts_at ?? null,
         input.ends_at ?? null, input.headcount
       ]
@@ -265,7 +266,7 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       params.push(query.radiusM);
       where.push(`ST_DWithin(${jobPoint}, ${searchPoint}, $${params.length})`);
     }
-    if (query.category) { params.push(query.category); where.push(`j.category = $${params.length}`); }
+    if (query.category) { params.push(normalizeCategory(query.category)); where.push(`j.category = $${params.length}`); }
     if (query.q) { params.push(`%${query.q}%`); where.push(`(j.title ILIKE $${params.length} OR j.description ILIKE $${params.length} OR j.area ILIKE $${params.length} OR j.category ILIKE $${params.length})`); }
 
     let cursorWhere = "";
