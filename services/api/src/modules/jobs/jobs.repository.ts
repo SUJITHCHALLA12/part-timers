@@ -14,6 +14,16 @@ export interface GuestJob {
   status: string;
   distance_m: number | null;
   created_at: string;
+  employer_name: string | null;
+  applicant_count: number;
+  headcount: number;
+}
+
+export interface JobsMeta {
+  open_jobs: number;
+  employers: number;
+  areas: Array<{ area: string; count: number }>;
+  categories: Array<{ category: string; count: number }>;
 }
 
 export interface GuestJobsQuery {
@@ -28,6 +38,7 @@ export interface GuestJobsQuery {
 
 export interface JobsRepository {
   listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }>;
+  jobsMeta(): Promise<JobsMeta>;
 }
 
 export interface CreateJobInput {
@@ -209,7 +220,7 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       where.push(`ST_DWithin(j.location, ${point}, $${params.length})`);
     }
     if (query.category) { params.push(query.category); where.push(`j.category = $${params.length}`); }
-    if (query.q) { params.push(`%${query.q}%`); where.push(`(j.title ILIKE $${params.length} OR j.description ILIKE $${params.length})`); }
+    if (query.q) { params.push(`%${query.q}%`); where.push(`(j.title ILIKE $${params.length} OR j.description ILIKE $${params.length} OR j.area ILIKE $${params.length} OR j.category ILIKE $${params.length})`); }
 
     let cursorWhere = "";
     if (query.cursor) {
@@ -227,9 +238,13 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     const sql = `
       SELECT * FROM (
         SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise, j.pay_period,
-               j.area, j.starts_at, j.ends_at, j.status, j.created_at,
+               j.area, j.starts_at, j.ends_at, j.status, j.created_at, j.headcount,
+               u.display_name AS employer_name,
+               (SELECT COUNT(*)::int FROM applications a WHERE a.job_id = j.id
+                 AND a.status IN ('applied', 'shortlisted', 'hired')) AS applicant_count,
                ${distanceExpr} AS distance_m
         FROM jobs j
+        JOIN users u ON u.id = j.employer_id
         WHERE ${where.join(" AND ")}
       ) guest_jobs
       ${cursorWhere}
@@ -250,7 +265,10 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
       status: String(row.status),
       distance_m: approximateDistance(row.distance_m === null ? null : Number(row.distance_m)),
-      created_at: new Date(row.created_at as string).toISOString()
+      created_at: new Date(row.created_at as string).toISOString(),
+      employer_name: row.employer_name ? String(row.employer_name) : null,
+      applicant_count: Number(row.applicant_count ?? 0),
+      headcount: Number(row.headcount ?? 1)
     }));
     let nextCursor: string | null = null;
     if (rows.length > query.limit && page.length > 0) {
@@ -265,5 +283,29 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       });
     }
     return { jobs, nextCursor };
+  }
+  async jobsMeta(): Promise<JobsMeta> {
+    const totals = await this.pool.query(
+      `SELECT COUNT(*)::int AS open_jobs,
+              COUNT(DISTINCT employer_id)::int AS employers
+       FROM jobs WHERE status = 'open' AND deleted_at IS NULL`
+    );
+    const areas = await this.pool.query(
+      `SELECT area, COUNT(*)::int AS count FROM jobs
+       WHERE status = 'open' AND deleted_at IS NULL
+       GROUP BY area ORDER BY count DESC, area ASC LIMIT 12`
+    );
+    const categories = await this.pool.query(
+      `SELECT category, COUNT(*)::int AS count FROM jobs
+       WHERE status = 'open' AND deleted_at IS NULL
+       GROUP BY category ORDER BY count DESC, category ASC LIMIT 20`
+    );
+    const row = totals.rows[0] as Record<string, unknown>;
+    return {
+      open_jobs: Number(row.open_jobs ?? 0),
+      employers: Number(row.employers ?? 0),
+      areas: (areas.rows as Array<Record<string, unknown>>).map((r) => ({ area: String(r.area), count: Number(r.count) })),
+      categories: (categories.rows as Array<Record<string, unknown>>).map((r) => ({ category: String(r.category), count: Number(r.count) }))
+    };
   }
 }

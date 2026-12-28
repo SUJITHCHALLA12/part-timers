@@ -57,13 +57,19 @@ export async function authed(path, options = {}) {
   }
 }
 
-export const fetchJobs = async ({ q, category } = {}) => {
+export const fetchJobs = async ({ q, category, lat, lng } = {}) => {
   const params = new URLSearchParams({ limit: '50' });
   if (q) params.set('q', q);
   if (category && category !== 'All') params.set('category', category);
+  if (lat != null && lng != null) {
+    params.set('lat', String(lat)); params.set('lng', String(lng));
+    params.set('radius_m', '25000');
+  }
   const data = await raw(`/api/v1/jobs?${params}`);
   return data.data ?? [];
 };
+
+export const fetchJobsMeta = async () => (await raw('/api/v1/jobs/meta')).data;
 
 export const requestOtp = (phone) => raw('/api/v1/auth/otp/request', {
   method: 'POST', body: JSON.stringify({ phone: `+91${phone}` }),

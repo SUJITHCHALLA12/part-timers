@@ -19,6 +19,12 @@ const querySchema = z.object({
 
 export function jobsRouter(repository?: JobsRepository): Router {
   const router = Router();
+  router.get("/jobs/meta", async (_req, res, next) => {
+    try {
+      if (!repository) throw new ApiError(503, "DATABASE_UNAVAILABLE", "Jobs are temporarily unavailable");
+      res.json({ data: await repository.jobsMeta() });
+    } catch (err) { next(err); }
+  });
   router.get("/jobs", async (req, res, next) => {
     try {
       const query = querySchema.parse(req.query);

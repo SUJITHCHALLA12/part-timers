@@ -1,36 +1,161 @@
 import { useState } from 'react';
 
-export const Header = ({ signIn, user, onDashboard, onSignOut }) => (
-  <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav><a href="#jobs">Jobs</a><a href="#how">How it works</a>
-    <button onClick={() => signIn('post')}>Post a job</button>
+export const Header = ({ signIn, user, onDashboard, onSignOut, onEmployers }) => (
+  <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav><a href="#jobs">Jobs</a><a href="#how">How it works</a><a href="#safety">Safety</a>
+    <button onClick={onEmployers}>Post a job</button>
     {user ? <><button className="cta" onClick={onDashboard}>Dashboard</button>
       <button onClick={onSignOut}>Sign out</button></>
       : <button className="cta" onClick={() => signIn()}>Sign in</button>}</nav></header>);
-export const Hero = ({ query, setQuery }) => (
-  <section className="hero"><h1>Find part-time work near you</h1><p>Browse open jobs from local employers. No sign-in needed.</p>
-    <input type="search" aria-label="Search jobs" placeholder="Search job or place" value={query} onChange={(e) => setQuery(e.target.value)} /></section>);
-export const CategoryFilter = ({ list, value, onChange }) => (
-  <div className="chips">{list.map((c) => <button key={c} aria-pressed={c === value} onClick={() => onChange(c)}>{c}</button>)}</div>);
+
+export function Hero({ query, setQuery, area, setArea, areas, onSearch, onLocate, locating, locateMsg }) {
+  return (
+    <section className="hero">
+      <h1>Find part-time work near you</h1>
+      <p>Browse open jobs from local employers — clear pay, area and timings. No sign-in needed, and no fees charged to workers.</p>
+      <form className="searchbar" onSubmit={(e) => { e.preventDefault(); onSearch(); }}>
+        <input type="search" aria-label="Job or skill" placeholder="Job or skill — e.g. shop helper"
+          value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" aria-label="Area or PIN code" placeholder="Area or PIN code"
+          value={area} onChange={(e) => setArea(e.target.value)} />
+        <button className="cta" type="submit">Search jobs</button>
+      </form>
+      <div className="hero-actions">
+        <button type="button" onClick={onLocate} disabled={locating}>
+          {locating ? 'Finding your location…' : 'Use my location'}
+        </button>
+        {locateMsg && <span role="status">{locateMsg}</span>}
+      </div>
+      {areas.length > 0 && (
+        <div className="chips center" aria-label="Areas with open jobs">
+          {areas.slice(0, 8).map(({ area: a, count }) => (
+            <button key={a} type="button" onClick={() => { setArea(a); onSearch(a); }}>{a} · {count}</button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export const ProofBand = ({ meta }) => {
+  if (!meta || !meta.open_jobs) return null;
+  const items = [
+    [meta.open_jobs, meta.open_jobs === 1 ? 'open job' : 'open jobs'],
+    meta.employers > 0 && [meta.employers, meta.employers === 1 ? 'employer hiring' : 'employers hiring'],
+    meta.areas.length > 0 && [meta.areas.length, meta.areas.length === 1 ? 'area covered' : 'areas covered'],
+  ].filter(Boolean);
+  return (
+    <section className="proof" aria-label="Part-Timers today">
+      {items.map(([n, label]) => (
+        <div key={label}><strong>{n.toLocaleString('en-IN')}</strong><span>{label}</span></div>
+      ))}
+    </section>
+  );
+};
+
+export const CategoryFilter = ({ categories, value, onChange }) => (
+  <div className="chips" aria-label="Job categories">
+    <button aria-pressed={value === 'All'} onClick={() => onChange('All')}>All jobs</button>
+    {categories.map(({ category, count }) => (
+      <button key={category} aria-pressed={value === category} onClick={() => onChange(category)}>
+        {category} · {count}
+      </button>
+    ))}
+  </div>
+);
+
+const fmtDate = (iso) => (iso
+  ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : null);
+const fmtDistance = (m) => (m == null ? null
+  : m < 1000 ? `${m} m away` : `${(m / 1000).toFixed(1)} km away`);
+
 export const JobCard = ({ job, onApply }) => (
-  <article className="card"><h3>{job.title}</h3>
-    <strong>₹{(job.pay_amount_paise / 100).toLocaleString('en-IN')} / {job.pay_period}</strong>
-    <p>{job.area}</p><p>{job.category}</p>
+  <article className="card job">
+    <div className="job-head"><h3>{job.title}</h3>
+      <strong>₹{(job.pay_amount_paise / 100).toLocaleString('en-IN')} / {job.pay_period}</strong></div>
+    <p className="job-meta">{[job.area, fmtDistance(job.distance_m), job.category].filter(Boolean).join(' · ')}</p>
+    <p className="job-meta">{[
+      job.employer_name && `Posted by ${job.employer_name}`,
+      fmtDate(job.starts_at) && `Starts ${fmtDate(job.starts_at)}`,
+      job.headcount > 1 && `${job.headcount} openings`,
+      job.applicant_count > 0 && `${job.applicant_count} applied`,
+    ].filter(Boolean).join(' · ')}</p>
     {job.description && <p>{job.description}</p>}
-    <button className="cta" onClick={onApply}>Apply</button></article>);
-export function JobList({ status, jobs, slow, retry, signIn, clear }) {
+    <button className="cta" onClick={onApply}>Apply</button>
+  </article>
+);
+
+export function JobList({ status, jobs, slow, retry, signIn, clear, filtered, onEmployers }) {
   if (status === 'loading') return <>{slow && <p role="status">The server is slow to respond. Still loading…</p>}<div className="grid">{[1, 2, 3].map((i) => <div key={i} className="card skeleton" />)}</div></>;
   if (status !== 'ready') return <div className="card"><p>{status === 'offline' ? 'You are offline.' : 'Jobs could not be loaded.'}</p><button onClick={retry}>Retry</button></div>;
-  if (!jobs.length) return <div className="card"><p>No matching jobs.</p><button onClick={clear}>Clear filters</button></div>;
+  if (!jobs.length && filtered) return (
+    <div className="card"><h3>No jobs match that search yet</h3>
+      <p>Try a wider area or a different category — new jobs are posted by local employers.</p>
+      <button className="cta" onClick={clear}>Show all open jobs</button></div>
+  );
+  if (!jobs.length) return (
+    <div className="card"><h3>No open jobs right now</h3>
+      <p>Employers near you have not posted yet. Check back soon — or if you are hiring,
+        be the first listing workers here will see.</p>
+      <button className="cta" onClick={onEmployers}>Post a job — it is free</button></div>
+  );
   return <div className="grid">{jobs.map((j) => <JobCard key={j.id} job={j} onApply={() => signIn('apply')} />)}</div>;
 }
+
 export const HowItWorks = () => (
-  <section id="how"><h2>How it works</h2><div className="grid">{['Browse jobs near you', 'Sign in with your phone', 'Apply and talk to the employer'].map((t, i) => <div className="card" key={t}><b>{i + 1}</b><p>{t}</p></div>)}</div></section>);
+  <section id="how"><h2>How it works</h2><div className="grid">
+    {[['Browse jobs near you', 'See pay, area and timings before you sign up for anything.'],
+      ['Apply in one tap', 'Sign in with a one-time code on WhatsApp — no password to remember.'],
+      ['Talk to the employer', 'Your phone number is shared only after the employer hires you.']]
+      .map(([t, d], i) => <div className="card" key={t}><b>{i + 1}</b><h3>{t}</h3><p>{d}</p></div>)}
+  </div></section>
+);
+
+export const EmployerPitch = ({ signIn }) => (
+  <section id="employers" className="pitch">
+    <h2>Hiring part-time help?</h2>
+    <p>Post a job in minutes and reach workers near your shop, café, office or home.
+      Posting is free right now, and workers are never charged a fee.</p>
+    <div className="grid">
+      {[['Post in minutes', 'Title, pay, area and timings. A clear listing — honest pay, exact area, shift days — gets the best applicants.'],
+        ['Workers nearby', 'Your job is shown to people searching around your area, with distance shown approximately until you hire.'],
+        ['Review and hire', 'See applicants, shortlist or hire. Contact details are exchanged only after you confirm a hire.']]
+        .map(([t, d]) => <div className="card" key={t}><h3>{t}</h3><p>{d}</p></div>)}
+    </div>
+    <button className="cta" onClick={() => signIn('post')}>Post a job — free</button>
+  </section>
+);
+
+export const Safety = () => (
+  <section id="safety"><h2>Staying safe</h2><div className="grid">
+    {[['No fees for workers', 'Part-Timers never charges workers to browse or apply. If anyone asks you for money to get a job, do not pay.'],
+      ['Your number stays private', 'Employers see your name and area when you apply. Your phone number is shared only after a confirmed hire.'],
+      ['Agree pay before you start', 'Check the pay, hours and area on the listing, and confirm them with the employer before your first shift.']]
+      .map(([t, d]) => <div className="card" key={t}><h3>{t}</h3><p>{d}</p></div>)}
+  </div></section>
+);
+
 export function Earnings() {
   const [pay, setPay] = useState(''), [days, setDays] = useState('');
   return <section className="card"><h2>Estimate your earnings</h2><input type="number" min="0" placeholder="Pay per day (₹)" value={pay} onChange={(e) => setPay(e.target.value)} />
     <input type="number" min="0" max="31" placeholder="Days per month" value={days} onChange={(e) => setDays(e.target.value)} /><p><strong>₹{(pay * days).toLocaleString('en-IN')}</strong> per month, an estimate from your numbers</p></section>;
 }
-export const Testimonials = () => <section><h2>Testimonials</h2><div className="card">Placeholder: real user feedback will appear here.</div></section>;
+
 export const FAQ = () => (
-  <section><h2>FAQ</h2>{[['Do I need an account to browse?', 'No.'], ['How do I apply?', 'Sign in with a one-time code sent to your phone.'], ['How do I post a job?', 'Tap Post a job and sign in.']].map(([q, a]) => <details className="card" key={q}><summary>{q}</summary><p>{a}</p></details>)}</section>);
-export const Footer = () => <footer><img src="/logo.svg" alt="" width="28" height="28" /> Part-Timers · local part-time work</footer>;
+  <section id="faq"><h2>FAQ</h2>{[
+    ['Do I need an account to browse?', 'No. Every open job, its pay and its area are visible without signing in.'],
+    ['Does Part-Timers charge workers?', 'No. Browsing and applying are free for workers, and posting a job is free for employers right now.'],
+    ['How do I apply?', 'Tap Apply and sign in with a one-time code sent to your phone on WhatsApp.'],
+    ['How do I post a job?', 'Tap Post a job, sign in with your phone, and add the title, pay, area and timings. It takes a few minutes.'],
+    ['When is my phone number shared?', 'Only after an employer confirms a hire, and only with that employer.'],
+  ].map(([q, a]) => <details className="card" key={q}><summary>{q}</summary><p>{a}</p></details>)}</section>
+);
+
+export const Footer = () => (
+  <footer>
+    <div className="logo"><img src="/logo.svg" alt="" width="28" height="28" /> Part-Timers · local part-time work</div>
+    <nav aria-label="Footer">
+      <a href="#jobs">Jobs</a><a href="#employers">For employers</a><a href="#how">How it works</a>
+      <a href="#safety">Safety</a><a href="#faq">FAQ</a>
+    </nav>
+  </footer>
+);

@@ -15,9 +15,17 @@ const stubRepository: JobsRepository = {
         pay_amount_paise: 40000, pay_period: "day", area: "Tadipatri",
         starts_at: null, ends_at: null, status: "open",
         distance_m: query.lat === undefined ? null : 500,
-        created_at: "2026-12-27T00:00:00.000Z"
+        created_at: "2026-12-27T00:00:00.000Z",
+        employer_name: "Local shop", applicant_count: 2, headcount: 1
       }],
       nextCursor: null
+    };
+  },
+  async jobsMeta() {
+    return {
+      open_jobs: 3, employers: 2,
+      areas: [{ area: "Tadipatri", count: 2 }],
+      categories: [{ category: "retail", count: 2 }, { category: "food", count: 1 }]
     };
   }
 };
@@ -307,5 +315,18 @@ describe("phase 1 api", () => {
 
   it("production config fails fast without DATABASE_URL", () => {
     expect(() => loadConfig({ NODE_ENV: "production" })).toThrow(/DATABASE_URL/);
+  });
+});
+
+describe("jobs meta", () => {
+  it("returns real counts for the landing proof band", async () => {
+    const res = await request(createApp(config, stubRepository)).get("/api/v1/jobs/meta");
+    expect(res.status).toBe(200);
+    expect(res.body.data.open_jobs).toBe(3);
+    expect(res.body.data.categories[0]).toEqual({ category: "retail", count: 2 });
+  });
+  it("is honest when no database is configured", async () => {
+    const res = await request(createApp(config, undefined)).get("/api/v1/jobs/meta");
+    expect(res.status).toBe(503);
   });
 });
