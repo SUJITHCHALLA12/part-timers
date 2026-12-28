@@ -8,6 +8,7 @@ import 'features/employer/screens.dart';
 import 'features/jobs/data.dart';
 import 'features/jobs/screens.dart';
 import 'features/onboarding/start_gate.dart';
+import 'features/profiles/screens.dart';
 import 'features/worker/screens.dart';
 import 'theme.dart';
 
@@ -29,6 +30,23 @@ final _router = GoRouter(routes: [
     builder: (_, s) => GuestJobDetail(s.extra! as GuestJob),
   ),
   GoRoute(path: '/profile-setup', builder: (_, __) => const ProfileSetupScreen()),
+  GoRoute(path: '/quick-start', builder: (_, __) => const QuickStartScreen()),
+  GoRoute(path: '/my-profile', builder: (_, __) => const MyProfileScreen()),
+  GoRoute(path: '/worker-profile', builder: (_, __) => const WorkerProfileScreen()),
+  GoRoute(path: '/apply-gate', builder: (_, __) => const WorkerProfileScreen(gate: true)),
+  GoRoute(path: '/employer-profile', builder: (_, __) => const EmployerProfileScreen()),
+  GoRoute(path: '/post-gate', builder: (_, __) => const EmployerProfileScreen(gate: true)),
+  GoRoute(path: '/availability', builder: (_, __) => const AvailabilityScreen()),
+  GoRoute(
+    path: '/applicant-profile/:applicationId',
+    builder: (_, state) => PublicWorkerProfileScreen(
+        applicationId: state.pathParameters['applicationId']!),
+  ),
+  GoRoute(
+    path: '/employer-profile/:employerId',
+    builder: (_, state) => PublicEmployerProfileScreen(
+        employerId: state.pathParameters['employerId']!),
+  ),
   GoRoute(path: '/applications', builder: (_, __) => const ApplicationsScreen()),
   GoRoute(path: '/saved', builder: (_, __) => const SavedJobsScreen()),
   GoRoute(path: '/employer', builder: (_, __) => const EmployerDashboard()),

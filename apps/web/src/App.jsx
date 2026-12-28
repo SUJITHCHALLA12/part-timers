@@ -5,12 +5,14 @@ import VpnBanner from './components/VpnBanner.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import { Header, Hero, ProofBand, CategoryFilter, JobList, HowItWorks, EmployerPitch, Safety, Earnings, FAQ, Footer } from './components/sections.jsx';
 import { AreaPage, JobPage, StaticPage } from './components/pages.jsx';
+import { PublicEmployerProfile } from './components/Profiles.jsx';
 import { setSeo } from './seo.js';
 
 const route = (() => {
   const parts = window.location.pathname.split('/').filter(Boolean);
   if (parts[0] === 'jobs' && parts[1]) return { name: 'area', area: parts[1], category: parts[2] };
   if (parts[0] === 'job' && parts[1]) return { name: 'job', id: parts[1] };
+  if (parts[0] === 'employer' && parts[1]) return { name: 'employer', id: parts[1] };
   if (['safety', 'terms', 'privacy', 'help'].includes(parts[0])) return { name: 'static', page: parts[0] };
   return { name: 'home' };
 })();
@@ -111,6 +113,11 @@ export default function App() {
           signIn={signIn} onEmployers={goEmployers} />
       ) : route.name === 'job' ? (
         <JobPage id={route.id} signIn={signIn} />
+      ) : route.name === 'employer' ? (
+        user ? <PublicEmployerProfile employerId={route.id} /> : (
+          <div className="card"><p>Sign in to view this employer profile.</p>
+            <button className="cta" onClick={() => signIn()}>Sign in</button></div>
+        )
       ) : route.name === 'static' ? (
         <StaticPage page={route.page} />
       ) : (<>

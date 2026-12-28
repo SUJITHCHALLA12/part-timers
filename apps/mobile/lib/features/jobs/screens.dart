@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
 import '../stub/stub_data.dart';
+import '../profiles/screens.dart' show workerApplyReady;
 import '../worker/applications.dart';
 import 'data.dart';
 
@@ -94,6 +95,11 @@ class GuestJobDetail extends ConsumerWidget {
     var signedIn = await ref.read(sessionProvider.future) != null;
     if (!signedIn && context.mounted) signedIn = await context.push<bool>('/login') ?? false;
     if (signedIn && context.mounted) {
+      if (!await workerApplyReady(ref)) {
+        if (!context.mounted) return;
+        final ready = await context.push<bool>('/apply-gate') ?? false;
+        if (!ready || !context.mounted) return;
+      }
       try {
         await applyToJob(ref, job.id);
         if (context.mounted) {
