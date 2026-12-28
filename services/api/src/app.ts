@@ -53,7 +53,7 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
   app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 
   const repository = jobsRepository ?? (config.databaseUrl
-    ? new PgJobsRepository(getPool(config.databaseUrl))
+    ? new PgJobsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   const ipIntel = deps.ipIntelProvider ?? (config.ipIntelUrl
     ? new HttpIpIntelProvider(config.ipIntelUrl, config.ipIntelApiKey)
@@ -63,7 +63,7 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
   app.use("/api/v1", jobsRouter(repository));
 
   const authRepository = deps.authRepository ?? (config.databaseUrl
-    ? new PgAuthRepository(getPool(config.databaseUrl))
+    ? new PgAuthRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   // Production loadConfig requires JWT_SECRET; the dev fallback only ever
   // applies outside production so local sign-in works without setup.
@@ -78,7 +78,7 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     : undefined;
   app.use("/api/v1", authRouter(authService, authRepository, jwtSecret ?? ""));
   const passkeyRepository = deps.passkeyRepository ?? (config.databaseUrl
-    ? new PgPasskeyRepository(getPool(config.databaseUrl))
+    ? new PgPasskeyRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   const passkeyService = passkeyRepository && authRepository && authService && config.webauthn
     ? new PasskeyService({
@@ -91,7 +91,7 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     : undefined;
   app.use("/api/v1", passkeyRouter(passkeyService, authRepository, jwtSecret ?? ""));
   const totpRepository = deps.totpRepository ?? (config.databaseUrl
-    ? new PgTotpRepository(getPool(config.databaseUrl))
+    ? new PgTotpRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   const totpService = totpRepository && authRepository && authService && jwtSecret
     ? new TotpService({
@@ -108,15 +108,15 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
   }
   app.use("/api/v1", totpRouter(totpService, authRepository, jwtSecret ?? ""));
   const profilesRepository = deps.profilesRepository ?? (config.databaseUrl
-    ? new PgProfilesRepository(getPool(config.databaseUrl))
+    ? new PgProfilesRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", profilesRouter(profilesRepository, jwtSecret ?? ""));
   const applicationsRepository = deps.applicationsRepository ?? (config.databaseUrl
-    ? new PgApplicationsRepository(getPool(config.databaseUrl))
+    ? new PgApplicationsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", applicationsRouter(applicationsRepository, jwtSecret ?? ""));
   const employerJobsRepository = deps.employerJobsRepository ?? (config.databaseUrl
-    ? new PgJobsRepository(getPool(config.databaseUrl))
+    ? new PgJobsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", employerJobsRouter(employerJobsRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));

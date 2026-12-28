@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { DbPool } from "../../db";
 import type { Role } from "../auth/auth.repository";
 
 export interface Profile {
@@ -35,7 +35,7 @@ function toProfile(row: ProfileRow): Profile {
 }
 
 export class PgProfilesRepository implements ProfilesRepository {
-  constructor(private pool: Pool) {}
+  constructor(private pool: DbPool) {}
 
   async getByUserId(userId: string): Promise<Profile | null> {
     const result = await this.pool.query(
@@ -66,4 +66,5 @@ export class PgProfilesRepository implements ProfilesRepository {
     return result.rows[0] ? toProfile(result.rows[0] as ProfileRow) : null;
   }
 }
+
 

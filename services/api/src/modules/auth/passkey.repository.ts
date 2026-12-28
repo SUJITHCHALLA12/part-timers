@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { DbPool } from "../../db";
 
 export interface PasskeyCredential {
   id: string;
@@ -88,7 +88,7 @@ function toChallenge(row: ChallengeRow): WebAuthnChallenge {
 }
 
 export class PgPasskeyRepository implements PasskeyRepository {
-  constructor(private pool: Pool) {}
+  constructor(private pool: DbPool) {}
 
   async createChallenge(input: {
     userId: string | null; challenge: string;

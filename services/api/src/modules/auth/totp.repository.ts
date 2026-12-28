@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { DbPool } from "../../db";
 
 export interface UserTotp {
   userId: string;
@@ -43,7 +43,7 @@ function toTotp(row: TotpRow): UserTotp {
 }
 
 export class PgTotpRepository implements TotpRepository {
-  constructor(private pool: Pool) {}
+  constructor(private pool: DbPool) {}
 
   async get(userId: string): Promise<UserTotp | null> {
     const res = await this.pool.query(

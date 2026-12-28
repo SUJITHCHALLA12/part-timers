@@ -4,6 +4,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.string().min(1).optional(),
+  DATABASE_URL_FALLBACK: z.string().min(1).optional(),
   CORS_ORIGINS: z.string().optional(),
   TRUST_PROXY: z.enum(["true","false"]).default("false"),
   IP_INTEL_URL: z.string().url().optional(),
@@ -45,6 +46,7 @@ export interface Config {
   nodeEnv: "development" | "test" | "production";
   port: number;
   databaseUrl?: string;
+  databaseUrlFallback?: string;
   corsOrigins: string[];
   jwtSecret?: string;
   whatsapp?: WhatsAppConfig;
@@ -65,6 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     nodeEnv: parsed.data.NODE_ENV,
     port: parsed.data.PORT,
     databaseUrl: parsed.data.DATABASE_URL,
+    databaseUrlFallback: parsed.data.DATABASE_URL_FALLBACK,
     trustProxy: parsed.data.TRUST_PROXY === "true",
     ipIntelUrl: parsed.data.IP_INTEL_URL,
     ipIntelApiKey: parsed.data.IP_INTEL_API_KEY,
