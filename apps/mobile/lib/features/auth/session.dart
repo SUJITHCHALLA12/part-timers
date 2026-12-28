@@ -109,6 +109,10 @@ class Session extends AsyncNotifier<User?> {
     }
   }
 
+  /// Force a token rotation, e.g. after a role change so the new access
+  /// token carries the updated role claim.
+  Future<bool> refreshSession() => _refreshOnce();
+
   Future<Response<T>> getAuthed<T>(String path) =>
       requestAuthed((options) => _dio.get<T>(path, options: options));
 

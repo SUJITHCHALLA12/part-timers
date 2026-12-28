@@ -11,6 +11,7 @@ export interface Profile {
 export interface ProfilePatch {
   display_name?: string;
   area?: string | null;
+  role?: Role;
 }
 
 export interface ProfilesRepository {
@@ -52,6 +53,7 @@ export class PgProfilesRepository implements ProfilesRepository {
       `UPDATE users
        SET display_name = CASE WHEN $2::boolean THEN $3::text ELSE display_name END,
            area = CASE WHEN $4::boolean THEN $5::text ELSE area END,
+           role = CASE WHEN $6::boolean THEN $7::text ELSE role END,
            updated_at = now()
        WHERE id = $1 AND deleted_at IS NULL
        RETURNING id, role, display_name, area`,
@@ -60,7 +62,9 @@ export class PgProfilesRepository implements ProfilesRepository {
         patch.display_name !== undefined,
         patch.display_name ?? null,
         patch.area !== undefined,
-        patch.area ?? null
+        patch.area ?? null,
+        patch.role !== undefined,
+        patch.role ?? null
       ]
     );
     return result.rows[0] ? toProfile(result.rows[0] as ProfileRow) : null;
