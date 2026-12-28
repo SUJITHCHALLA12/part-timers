@@ -1,4 +1,4 @@
-import { FailoverPool, type DbPool } from "../src/db";
+import { FailoverPool, sslConfig, type DbPool } from "../src/db";
 import type { PoolClient, QueryResult } from "pg";
 
 function okPool(rows: unknown[] = [{ ok: 1 }]): DbPool & { calls: number } {
@@ -101,9 +101,62 @@ describe("database failover", () => {
     expect(pool.activeRole).toBe("fallback");
   });
 
+  it("concurrent primary connect failures all retry on the fallback", async () => {
+    const primary = failingPool("ECONNREFUSED");
+    const fallback = okPool([{ from: "fallback" }]);
+    const logs: string[] = [];
+    const pool = new FailoverPool(primary, fallback, (line) => logs.push(line));
+
+    const results = await Promise.all([
+      pool.query("SELECT 1"),
+      pool.query("SELECT 2"),
+      pool.query("SELECT 3"),
+      pool.query("SELECT 4"),
+      pool.query("SELECT 5")
+    ]);
+    for (const res of results) expect(res.rows).toEqual([{ from: "fallback" }]);
+    expect(primary.calls).toBe(5);
+    expect(fallback.calls).toBe(5);
+    expect(pool.activeRole).toBe("fallback");
+    expect(logs).toHaveLength(1); // switch logged once, not per caller
+  });
+
+  it("concurrent connect() failures all retry on the fallback", async () => {
+    const primary = failingPool("ETIMEDOUT", "connection timeout");
+    const fallback = okPool();
+    const pool = new FailoverPool(primary, fallback, () => undefined);
+
+    const clients = await Promise.all([pool.connect(), pool.connect(), pool.connect()]);
+    expect(clients).toHaveLength(3);
+    expect(primary.calls).toBe(3);
+    expect(fallback.calls).toBe(3);
+    expect(pool.activeRole).toBe("fallback");
+  });
+
   it("without a fallback, primary failures surface unchanged", async () => {
     const pool = new FailoverPool(failingPool("ECONNREFUSED"), undefined, () => undefined);
     await expect(pool.query("SELECT 1")).rejects.toMatchObject({ code: "ECONNREFUSED" });
     expect(pool.activeRole).toBe("primary");
+  });
+});
+
+describe("ssl config", () => {
+  it("verifies certificates for remote hosts by default", () => {
+    expect(sslConfig("postgres://user:pass@db.example.com:5432/app"))
+      .toEqual({ rejectUnauthorized: true });
+    expect(sslConfig("postgres://user:pass@pooler.example.com:6543/app?sslmode=require"))
+      .toEqual({ rejectUnauthorized: true });
+  });
+
+  it("verifies certificates when sslmode asks for it", () => {
+    expect(sslConfig("postgres://user:pass@db.example.com/app?sslmode=verify-full"))
+      .toEqual({ rejectUnauthorized: true });
+  });
+
+  it("stays plain for localhost and explicit sslmode=disable", () => {
+    expect(sslConfig("postgres://user:pass@localhost:5432/app")).toBeUndefined();
+    expect(sslConfig("postgres://user:pass@127.0.0.1:5432/app")).toBeUndefined();
+    expect(sslConfig("postgres://user:pass@db.example.com/app?sslmode=disable"))
+      .toBeUndefined();
   });
 });
