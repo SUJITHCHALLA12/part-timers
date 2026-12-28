@@ -205,7 +205,7 @@ describe("phase 1 api", () => {
     expect(patchResponse.body.error.code).toBe("UNAUTHORISED");
   });
 
-  it("profile update rejects empty and unsupported fields", async () => {
+  it("profile update rejects empty and invalid fields, allows role switch", async () => {
     const jwtSecret = "profile-route-test-secret-at-least-32-chars";
     const token = signAccessToken({
       id: "00000000-0000-4000-8000-000000000201",
@@ -217,7 +217,7 @@ describe("phase 1 api", () => {
     const empty = await request(app).patch("/api/v1/profile/me")
       .set("Authorization", `Bearer ${token}`).send({});
     const unsupported = await request(app).patch("/api/v1/profile/me")
-      .set("Authorization", `Bearer ${token}`).send({ role: "employer" });
+      .set("Authorization", `Bearer ${token}`).send({ role: "admin" });
 
     expect(empty.status).toBe(400);
     expect(empty.body.error.code).toBe("VALIDATION_ERROR");

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../auth/session.dart';
 import '../stub/stub_data.dart';
+import 'data.dart';
 
 /// Screen 9 — employer dashboard (stub).
 class EmployerDashboard extends ConsumerWidget {
@@ -45,7 +47,7 @@ class EmployerDashboard extends ConsumerWidget {
   }
 }
 
-/// Screen 10 — post a job with worker preview (stub).
+/// Screen 10 — post a job, connected to POST /api/v1/jobs.
 class PostJobScreen extends ConsumerStatefulWidget {
   const PostJobScreen({super.key});
   @override
@@ -54,57 +56,96 @@ class PostJobScreen extends ConsumerStatefulWidget {
 
 class _PostJobState extends ConsumerState<PostJobScreen> {
   final title = TextEditingController(), pay = TextEditingController(), area = TextEditingController(),
-      when = TextEditingController(), desc = TextEditingController();
+      when = TextEditingController(), desc = TextEditingController(),
+      lat = TextEditingController(), lng = TextEditingController();
   String category = 'Shop helper', period = 'hour';
   int headcount = 1;
   String? error;
-  bool preview = false;
+  bool preview = false, posting = false;
 
   @override
   void dispose() {
-    for (final c in [title, pay, area, when, desc]) {
+    for (final c in [title, pay, area, when, desc, lat, lng]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _post() {
-    if (title.text.trim().isEmpty || pay.text.trim().isEmpty || area.text.trim().isEmpty) {
-      setState(() => error = 'Add a title, pay and area to post.');
+  PostJobInput get _input => PostJobInput(
+        title: title.text, category: category, description: desc.text,
+        payRupees: pay.text, payPeriod: period, area: area.text,
+        latText: lat.text, lngText: lng.text, headcount: headcount,
+        whenText: when.text,
+      );
+
+  Future<void> _post() async {
+    final problem = _input.problem;
+    if (problem != null) {
+      setState(() => error = problem);
       return;
     }
-    ref.read(stubProvider.notifier).addPost(Post(
-          id: 'local-${DateTime.now().millisecondsSinceEpoch}',
-          title: title.text.trim(), category: category,
-          pay: '₹${pay.text.trim()} / $period', area: area.text.trim(),
-          status: 'open', applicants: 0,
-        ));
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Posted on this phone (sample).')));
-    context.pop();
+    final session = ref.read(sessionProvider);
+    final user = session.valueOrNull;
+    if (user == null) {
+      setState(() => error = 'Sign in to post a job.');
+      return;
+    }
+    setState(() { posting = true; error = null; });
+    try {
+      final notifier = ref.read(sessionProvider.notifier);
+      if (user.role == 'worker') {
+        // Posting needs the employer role; switch this account to "both"
+        // (find work + hire help), then rotate tokens so the new access
+        // token carries the updated role.
+        await notifier.patchAuthed('/api/v1/profile/me', data: {'role': 'both'});
+        if (!await notifier.refreshSession()) {
+          throw StateError('Session expired. Sign in again to post.');
+        }
+      }
+      await notifier.postAuthed('/api/v1/jobs', data: _input.toJson());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Job posted. Nearby workers can now apply.')));
+      context.pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => error = e is StateError ? e.message : errorText(e));
+    } finally {
+      if (mounted) setState(() => posting = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final signedIn = ref.watch(sessionProvider).valueOrNull != null;
     return Scaffold(
       appBar: AppBar(title: const Text('Post a job')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        const StubBanner(),
+        if (!signedIn) ...[
+          Card(child: ListTile(
+            leading: const Icon(Icons.lock_outline),
+            title: const Text('Sign in to post'),
+            subtitle: const Text('Posting a job needs your account so workers can reach you after hiring.'),
+            trailing: FilledButton(onPressed: () => context.push('/login'), child: const Text('Sign in')),
+          )),
+          const SizedBox(height: 12),
+        ],
         TextField(controller: title, decoration: const InputDecoration(labelText: 'Job title, e.g. Cafe helper, weekends')),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
-          value: category,
+          initialValue: category,
           decoration: const InputDecoration(labelText: 'Category'),
           items: [for (final c in const ['Shop helper', 'Cafe', 'Delivery', 'Tutoring', 'Cleaning', 'Events', 'Office help', 'Other']) DropdownMenuItem(value: c, child: Text(c))],
           onChanged: (v) => setState(() => category = v ?? category),
         ),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(child: TextField(controller: pay, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Pay (₹)'))),
+          Expanded(child: TextField(controller: pay, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Pay (₹)'))),
           const SizedBox(width: 12),
           Expanded(child: DropdownButtonFormField<String>(
-            value: period,
+            initialValue: period,
             decoration: const InputDecoration(labelText: 'Per'),
-            items: [for (final p in const ['hour', 'day', 'shift']) DropdownMenuItem(value: p, child: Text(p))],
+            items: [for (final p in const ['hour', 'day', 'shift', 'month']) DropdownMenuItem(value: p, child: Text(p))],
             onChanged: (v) => setState(() => period = v ?? period),
           )),
         ]),
@@ -114,11 +155,19 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
         TextField(controller: area, decoration: const InputDecoration(labelText: 'Area (workers see area only, not exact address)')),
         const SizedBox(height: 12),
         Row(children: [
+          Expanded(child: TextField(controller: lat, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), decoration: const InputDecoration(labelText: 'Latitude', hintText: '14.6819'))),
+          const SizedBox(width: 12),
+          Expanded(child: TextField(controller: lng, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), decoration: const InputDecoration(labelText: 'Longitude', hintText: '77.6006'))),
+        ]),
+        const SizedBox(height: 4),
+        const Text('Job location for nearby matching. Long-press the spot in Google Maps to copy coordinates. Workers see approximate distance, not the exact pin.'),
+        const SizedBox(height: 12),
+        Row(children: [
           const Text('Workers needed'),
           const Spacer(),
           IconButton(onPressed: headcount > 1 ? () => setState(() => headcount--) : null, icon: const Icon(Icons.remove_circle_outline)),
           Text('$headcount'),
-          IconButton(onPressed: () => setState(() => headcount++), icon: const Icon(Icons.add_circle_outline)),
+          IconButton(onPressed: headcount < 100 ? () => setState(() => headcount++) : null, icon: const Icon(Icons.add_circle_outline)),
         ]),
         TextField(controller: desc, maxLines: 4, decoration: const InputDecoration(labelText: 'About the work')),
         if (error != null) ...[const SizedBox(height: 12), Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))],
@@ -134,7 +183,12 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
           const Text('No phone number or exact address is shown to workers.'),
         ],
         const SizedBox(height: 16),
-        FilledButton(onPressed: _post, child: const Text('Post job (sample — not connected yet)')),
+        FilledButton(
+          onPressed: posting ? null : _post,
+          child: posting
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Post job'),
+        ),
       ]),
     );
   }

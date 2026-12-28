@@ -6,9 +6,12 @@ import type { ProfilesRepository } from "./profiles.repository";
 
 const profilePatchSchema = z.object({
   display_name: z.string().trim().min(1).max(60).optional(),
-  area: z.string().trim().min(1).max(80).nullable().optional()
+  area: z.string().trim().min(1).max(80).nullable().optional(),
+  // Self-selected: a worker can switch to hiring (employer/both) without
+  // a separate account. Role only gates employer endpoints for own jobs.
+  role: z.enum(["worker", "employer", "both"]).optional()
 }).strict().refine(
-  (patch) => patch.display_name !== undefined || patch.area !== undefined,
+  (patch) => patch.display_name !== undefined || patch.area !== undefined || patch.role !== undefined,
   "Provide at least one profile field to update"
 );
 
