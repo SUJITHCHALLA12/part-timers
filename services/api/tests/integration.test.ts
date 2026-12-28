@@ -122,6 +122,37 @@ describeDb("postgres/postgis integration", () => {
       expect(stored.rows[0].code_hash).not.toContain(sent[0].code);
     } finally { await pool.end(); }
   });
+  it("auth races: parallel otp requests, verify and refresh stay atomic", async () => {
+    const pool = new Pool({ connectionString: url, max: 10 });
+    const sent: Array<{ phone: string; code: string }> = [];
+    try {
+      const app = createApp(
+        { nodeEnv: "test", port: 3000, corsOrigins: [], databaseUrl: url,
+          jwtSecret: "integration-test-secret-at-least-32-chars" },
+        undefined,
+        {
+          authRepository: new PgAuthRepository(pool),
+          otpSender: { async send(phone, code) { sent.push({ phone, code }); } }
+        });
+      const phone = "9812345679";
+      await pool.query("DELETE FROM otp_challenges");
+      const requests = await Promise.all(Array.from({ length: 8 }, () =>
+        request(app).post("/api/v1/auth/otp/request").send({ phone })));
+      expect(requests.filter((r) => r.status === 202)).toHaveLength(1);
+      expect(sent).toHaveLength(1);
+
+      const verifies = await Promise.all(Array.from({ length: 4 }, () =>
+        request(app).post("/api/v1/auth/otp/verify")
+          .send({ phone, code: sent[0].code })));
+      expect(verifies.filter((r) => r.status === 200)).toHaveLength(1);
+      const winner = verifies.find((r) => r.status === 200)!;
+
+      const refreshes = await Promise.all(Array.from({ length: 4 }, () =>
+        request(app).post("/api/v1/auth/refresh")
+          .send({ refresh_token: winner.body.refresh_token })));
+      expect(refreshes.filter((r) => r.status === 200)).toHaveLength(1);
+    } finally { await pool.end(); }
+  });
   it("worker can apply, withdraw and reapply; owners and closed jobs are rejected", async () => {
     const pool = new Pool({ connectionString: url });
     const workerId = randomUUID();

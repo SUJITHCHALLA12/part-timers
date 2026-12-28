@@ -5,7 +5,7 @@ import { normalizeIndianMobile } from "./phone";
 import type { OtpSender } from "./sender";
 import {
   ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_DAYS, hashRefreshToken,
-  hashWithSecret, hashesEqual, MFA_TOKEN_TTL_SECONDS, newOtpCode,
+  hashWithSecret, MFA_TOKEN_TTL_SECONDS, newOtpCode,
   newRefreshToken, signAccessToken, signMfaToken
 } from "./tokens";
 
@@ -78,30 +78,33 @@ export class AuthService {
     const phoneHash = this.phoneHash(phone);
     const ipHash = this.ipHash(ip);
 
-    const latest = await repo.latestOtpChallenge(phoneHash);
-    if (latest && !latest.consumedAt &&
-        now.getTime() - latest.createdAt.getTime() < OTP_RESEND_COOLDOWN_SECONDS * 1000) {
-      throw new ApiError(429, "RATE_LIMITED", "Please wait before requesting another code");
-    }
-    const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
-    const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    if (await repo.countOtpRequests({ phoneHash, since: hourAgo }) >= OTP_MAX_PER_PHONE_HOUR ||
-        await repo.countOtpRequests({ phoneHash, since: dayAgo }) >= OTP_MAX_PER_PHONE_DAY ||
-        (ipHash && await repo.countOtpRequests({ ipHash, since: hourAgo }) >= OTP_MAX_PER_IP_HOUR)) {
-      throw new ApiError(429, "RATE_LIMITED", "Too many code requests; try again later");
-    }
-
+    // Reserve first: cooldown + caps are checked and counted atomically,
+    // so parallel requests cannot exceed them while sends are in flight.
     const code = newOtpCode();
-    await repo.createOtpChallenge({
+    const reservation = await repo.reserveOtpChallenge({
       phoneHash,
       codeHash: this.codeHash(phone, code),
       ipHash,
       maxAttempts: OTP_MAX_ATTEMPTS,
       expiresAt: new Date(now.getTime() + OTP_TTL_SECONDS * 1000)
+    }, {
+      now,
+      cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+      maxPerPhoneHour: OTP_MAX_PER_PHONE_HOUR,
+      maxPerPhoneDay: OTP_MAX_PER_PHONE_DAY,
+      maxPerIpHour: OTP_MAX_PER_IP_HOUR
     });
+    if (reservation.status === "cooldown") {
+      throw new ApiError(429, "RATE_LIMITED", "Please wait before requesting another code");
+    }
+    if (reservation.status === "capped") {
+      throw new ApiError(429, "RATE_LIMITED", "Too many code requests; try again later");
+    }
     try {
       await this.options.sender.send(phone, code);
     } catch {
+      // A failed send must not consume quota or start the cooldown.
+      await repo.deleteOtpChallenge(reservation.challenge.id).catch(() => undefined);
       throw new ApiError(503, "OTP_UNAVAILABLE", "Could not send the code; try again later");
     }
     // Generic response: never reveals whether the number is registered.
@@ -120,36 +123,41 @@ export class AuthService {
     const repo = this.options.repository;
     const challenge = await repo.latestOtpChallenge(this.phoneHash(phone));
     const invalid = new ApiError(401, "OTP_INVALID", "That code is not valid; request a new one");
-    if (!challenge || challenge.consumedAt) throw invalid;
-    if (challenge.expiresAt <= this.now()) throw invalid;
-    if (challenge.attempts >= challenge.maxAttempts) throw invalid;
-    if (!hashesEqual(challenge.codeHash, this.codeHash(phone, code))) {
-      await repo.incrementOtpAttempts(challenge.id);
-      throw invalid;
-    }
-    await repo.consumeOtpChallenge(challenge.id);
+    if (!challenge) throw invalid;
+    // Atomic: wrong code counts one attempt, right code consumes the
+    // challenge; exactly one parallel caller can succeed with a code.
+    const outcome = await repo.attemptOtpVerify({
+      id: challenge.id,
+      codeHash: this.codeHash(phone, code),
+      now: this.now()
+    });
+    if (outcome !== "consumed") throw invalid;
     const user = await repo.upsertUserByPhone(phone);
     return this.issueSessionForUser(user);
   }
 
   async refresh(refreshToken: string): Promise<SessionTokens> {
     const repo = this.options.repository;
-    const record = await repo.findRefreshToken(hashRefreshToken(refreshToken));
     const invalid = new ApiError(401, "SESSION_INVALID", "Session expired; sign in again");
-    if (!record) throw invalid;
-    if (record.revokedAt) {
-      // A rotated/revoked token was presented again: treat as theft and
-      // revoke the whole token family.
-      await repo.revokeRefreshFamily(record.familyId);
-      throw invalid;
-    }
-    if (record.expiresAt <= this.now()) throw invalid;
-    const user = await repo.getUserById(record.userId);
-    if (!user) throw invalid;
-    const session = await this.issueSession(user, record.familyId);
-    const replacement = await repo.findRefreshToken(hashRefreshToken(session.refreshToken));
-    await repo.revokeRefreshToken(record.id, replacement?.id);
-    return session;
+    const replacement = newRefreshToken();
+    // Atomic rotation: one parallel caller wins; a replayed token is
+    // treated as theft and revokes the whole family inside the repo.
+    const result = await repo.rotateRefreshToken({
+      tokenHash: hashRefreshToken(refreshToken),
+      replacement: {
+        tokenHash: hashRefreshToken(replacement),
+        expiresAt: new Date(
+          this.now().getTime() + REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000)
+      },
+      now: this.now()
+    });
+    if (result.status !== "rotated") throw invalid;
+    return {
+      accessToken: signAccessToken(result.user, this.options.jwtSecret),
+      refreshToken: replacement,
+      expiresInSeconds: ACCESS_TOKEN_TTL_SECONDS,
+      user: result.user
+    };
   }
 
   async logout(refreshToken: string): Promise<void> {
