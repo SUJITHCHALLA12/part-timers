@@ -10,6 +10,8 @@ import { healthRouter } from "./modules/health/health.routes";
 import { PgJobsRepository, type JobsRepository } from "./modules/jobs/jobs.repository";
 import { jobsRouter } from "./modules/jobs/jobs.routes";
 import { employerJobsRouter } from "./modules/jobs/employer-jobs.routes";
+import { PgSavedJobsRepository, type SavedJobsRepository } from "./modules/saved-jobs/saved-jobs.repository";
+import { savedJobsRouter } from "./modules/saved-jobs/saved-jobs.routes";
 import type { EmployerJobsRepository } from "./modules/jobs/jobs.repository";
 import { PgAuthRepository, type AuthRepository } from "./modules/auth/auth.repository";
 import { authRouter } from "./modules/auth/auth.routes";
@@ -38,6 +40,7 @@ export interface AppDeps {
   profilesV1Repository?: ProfilesV1Repository;
   applicationsRepository?: ApplicationsRepository;
   employerJobsRepository?: EmployerJobsRepository;
+  savedJobsRepository?: SavedJobsRepository;
   passkeyRepository?: PasskeyRepository;
   webAuthnLib?: WebAuthnLib;
   totpRepository?: TotpRepository;
@@ -126,6 +129,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgJobsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", employerJobsRouter(employerJobsRepository, jwtSecret ?? ""));
+  const savedJobsRepository = deps.savedJobsRepository ?? (config.databaseUrl
+    ? new PgSavedJobsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", savedJobsRouter(savedJobsRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;
