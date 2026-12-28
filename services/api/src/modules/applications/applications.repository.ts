@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 
 export type ApplicationStatus = "applied" | "shortlisted" | "hired" | "rejected" | "withdrawn";
@@ -75,7 +75,7 @@ function toApplication(row: ApplicationRow): ApplicationResult {
 }
 
 export class PgApplicationsRepository implements ApplicationsRepository {
-  constructor(private pool: Pool) {}
+  constructor(private pool: DbPool) {}
 
   async listForWorker(workerId: string): Promise<WorkerApplicationResult[]> {
     const result = await this.pool.query(

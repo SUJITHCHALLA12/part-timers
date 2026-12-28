@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 
 export interface GuestJob {
@@ -86,7 +86,7 @@ export function approximateDistance(distanceM: number | null): number | null {
 }
 
 export class PgJobsRepository implements JobsRepository, EmployerJobsRepository {
-  constructor(private pool: Pool) {}
+  constructor(private pool: DbPool) {}
 
   async createJob(employerId: string, input: CreateJobInput): Promise<CreatedJob> {
     const result = await this.pool.query(

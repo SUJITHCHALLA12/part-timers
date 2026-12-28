@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { DbPool } from "../../db";
 
 export type Role = "worker" | "employer" | "both";
 
@@ -83,7 +83,7 @@ function toRefresh(row: RefreshRow): RefreshTokenRecord {
 }
 
 export class PgAuthRepository implements AuthRepository {
-  constructor(private pool: Pool) {}
+  constructor(private pool: DbPool) {}
 
   async createOtpChallenge(input: {
     phoneHash: string; codeHash: string; ipHash: string | null;
