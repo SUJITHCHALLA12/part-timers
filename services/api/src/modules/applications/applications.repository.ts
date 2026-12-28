@@ -253,7 +253,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
 
       if (status === "offered") {
         const hired = await client.query(
-          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
+          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status IN ('hired', 'completed', 'no_show')",
           [current.job_id]
         );
         if (Number(hired.rows[0].count) >= Number(current.headcount)) {
@@ -352,7 +352,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
           throw new ApiError(409, "JOB_FULL", "This job has reached its hiring limit");
         }
         const hired = await client.query(
-          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
+          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status IN ('hired', 'completed', 'no_show')",
           [current.job_id]
         );
         if (Number(hired.rows[0].count) >= Number(current.headcount)) {
@@ -375,7 +375,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       );
       if (next === "hired") {
         const hired = await client.query(
-          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
+          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status IN ('hired', 'completed', 'no_show')",
           [current.job_id]
         );
         if (Number(hired.rows[0].count) >= Number(current.headcount)) {
