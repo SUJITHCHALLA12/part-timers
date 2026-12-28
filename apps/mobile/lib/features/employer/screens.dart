@@ -2,47 +2,239 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
-import '../stub/stub_data.dart';
+import '../stub/stub_data.dart' show StateBlock;
 import 'data.dart';
 
-/// Screen 9 — employer dashboard (stub).
+/// The employer's own jobs from GET /api/v1/employer/jobs.
+/// Empty while signed out or still worker-only; those states are shown
+/// by the screens instead of calling an endpoint that would refuse.
+final employerJobsProvider =
+    FutureProvider.autoDispose<List<EmployerJob>>((ref) async {
+  final user = await ref.watch(sessionProvider.future);
+  if (user == null || user.role == 'worker') return const [];
+  final response = await ref
+      .read(sessionProvider.notifier)
+      .getAuthed<Map<String, dynamic>>('/api/v1/employer/jobs');
+  return parseEmployerJobs(response.data);
+});
+
+/// Applicants for one job from GET /api/v1/jobs/:jobId/applications.
+final jobApplicantsProvider = FutureProvider.autoDispose
+    .family<List<JobApplicant>, String>((ref, jobId) async {
+  final user = await ref.watch(sessionProvider.future);
+  if (user == null || user.role == 'worker') return const [];
+  final response = await ref
+      .read(sessionProvider.notifier)
+      .getAuthed<Map<String, dynamic>>('/api/v1/jobs/$jobId/applications');
+  return parseJobApplicants(response.data);
+});
+
+/// Employer endpoints need the employer role. A worker account switches
+/// to "both" (find work + hire help), then tokens rotate so the new
+/// access token carries the updated role. Same flow as posting a job.
+Future<void> ensureEmployerRole(WidgetRef ref) async {
+  final user = ref.read(sessionProvider).valueOrNull;
+  if (user == null) throw StateError('Sign in to continue.');
+  if (user.role != 'worker') return;
+  final notifier = ref.read(sessionProvider.notifier);
+  await notifier.patchAuthed('/api/v1/profile/me', data: {'role': 'both'});
+  if (!await notifier.refreshSession()) {
+    throw StateError('Session expired. Sign in again.');
+  }
+}
+
+String _date(DateTime value) => '${value.day}/${value.month}/${value.year}';
+
+class _SignInPrompt extends StatelessWidget {
+  const _SignInPrompt({required this.text});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Card(
+        child: ListTile(
+          leading: const Icon(Icons.lock_outline),
+          title: const Text('Sign in to hire help'),
+          subtitle: Text(text),
+          trailing: FilledButton(
+            onPressed: () => context.push('/login'),
+            child: const Text('Sign in'),
+          ),
+        ),
+      );
+}
+
+/// Shown to worker-only accounts: hiring is opt-in, never switched on
+/// just by opening a screen.
+class _EnableHiring extends ConsumerStatefulWidget {
+  const _EnableHiring();
+  @override
+  ConsumerState<_EnableHiring> createState() => _EnableHiringState();
+}
+
+class _EnableHiringState extends ConsumerState<_EnableHiring> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _enable() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ensureEmployerRole(ref);
+      ref.invalidate(employerJobsProvider);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e is StateError ? e.message : errorText(e));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Start hiring', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              const Text(
+                'Your account is set to find work. Turn on hiring to post '
+                'jobs and review applicants — you keep finding work too.',
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _busy ? null : _enable,
+                child: _busy
+                    ? const SizedBox(
+                        width: 20, height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Turn on hiring'),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Screen 9 — employer dashboard on GET /api/v1/employer/jobs.
 class EmployerDashboard extends ConsumerWidget {
   const EmployerDashboard({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final posts = ref.watch(stubProvider).posts;
-    final open = posts.where((p) => p.status == 'open').length;
-    final applicants = posts.fold<int>(0, (sum, p) => sum + p.applicants);
+    final session = ref.watch(sessionProvider);
+    final user = session.valueOrNull;
+    final jobs = ref.watch(employerJobsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Hire help')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        const StubBanner(),
-        Row(children: [
-          Expanded(child: Card(child: ListTile(title: Text('$open', style: Theme.of(context).textTheme.headlineSmall), subtitle: const Text('Open posts')))),
-          const SizedBox(width: 12),
-          Expanded(child: Card(child: ListTile(title: Text('$applicants', style: Theme.of(context).textTheme.headlineSmall), subtitle: const Text('Applicants')))),
-        ]),
-        const SizedBox(height: 12),
-        FilledButton.icon(onPressed: () => context.push('/post-job'), icon: const Icon(Icons.add), label: const Text('Post a part-time job')),
-        const SizedBox(height: 12),
-        Card(child: ListTile(
-          leading: const Icon(Icons.list_alt_outlined),
-          title: const Text('My posted jobs'),
-          subtitle: const Text('Edit, close, repost, mark filled'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push('/my-posts'),
-        )),
-        Card(child: ListTile(
-          leading: const Icon(Icons.people_outline),
-          title: const Text('Applicants'),
-          subtitle: const Text('Review nearby workers who applied'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push('/applicants'),
-        )),
-        const SizedBox(height: 8),
-        const Text('Workers see only your area and approximate distance. '
-            'Phone numbers and exact address are shared only after you hire someone.'),
+      body: RefreshIndicator(
+        onRefresh: () => ref.refresh(employerJobsProvider.future),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (session.isLoading && user == null)
+              const Center(child: CircularProgressIndicator())
+            else if (user == null)
+              const _SignInPrompt(
+                  text: 'Your posts and applicants are tied to your account.')
+            else if (user.role == 'worker')
+              const _EnableHiring()
+            else
+              _counts(context, ref, jobs),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => context.push('/post-job'),
+              icon: const Icon(Icons.add),
+              label: const Text('Post a part-time job'),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.list_alt_outlined),
+                title: const Text('My posted jobs'),
+                subtitle: const Text('Status, applicants, close a post'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/my-posts'),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.people_outline),
+                title: const Text('Applicants'),
+                subtitle: const Text('Review workers who applied to your jobs'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/applicants'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Workers see only your area and approximate distance. '
+              'Phone numbers and exact address are shared only after you hire someone.',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _counts(BuildContext context, WidgetRef ref,
+      AsyncValue<List<EmployerJob>> jobs) {
+    return jobs.when(
+      loading: () => const Column(children: [
+        Center(child: CircularProgressIndicator()),
+        SizedBox(height: 8),
+        Text('Loading your posts. This can take a while on slow networks.'),
       ]),
+      error: (error, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Could not load your posts. ${errorText(error)}'),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: () => ref.invalidate(employerJobsProvider),
+            child: const Text('Try again'),
+          ),
+        ],
+      ),
+      data: (list) {
+        final stats = employerStats(list);
+        return Column(children: [
+          Row(children: [
+            Expanded(
+              child: Card(
+                child: ListTile(
+                  title: Text('${stats.openPosts}',
+                      style: Theme.of(context).textTheme.headlineSmall),
+                  subtitle: const Text('Open posts'),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Card(
+                child: ListTile(
+                  title: Text('${stats.totalApplicants}',
+                      style: Theme.of(context).textTheme.headlineSmall),
+                  subtitle: const Text('Applicants'),
+                ),
+              ),
+            ),
+          ]),
+          if (list.isEmpty) ...[
+            const SizedBox(height: 12),
+            const Text(
+                'No jobs posted yet. Post one and nearby workers can apply.'),
+          ],
+        ]);
+      },
     );
   }
 }
@@ -194,12 +386,16 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
   }
 }
 
-/// Screen 11 — my posts: edit/close/repost/filled (stub).
+/// Screen 11 — my posted jobs from GET /api/v1/employer/jobs.
+/// Tap a job to review its applicants; closing goes through
+/// PATCH /api/v1/jobs/:jobId/status. Edit/repost are not available yet.
 class MyPostsScreen extends ConsumerWidget {
   const MyPostsScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final posts = ref.watch(stubProvider).posts;
+    final session = ref.watch(sessionProvider);
+    final user = session.valueOrNull;
+    final jobs = ref.watch(employerJobsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('My posted jobs')),
       floatingActionButton: FloatingActionButton.extended(
@@ -207,119 +403,380 @@ class MyPostsScreen extends ConsumerWidget {
         icon: const Icon(Icons.add),
         label: const Text('Post job'),
       ),
-      body: posts.isEmpty
-          ? StateBlock(
-              icon: Icons.work_outline,
-              title: 'No jobs posted yet',
-              text: 'Post a part-time job and nearby workers can apply.',
-              action: 'Post a job',
-              onAction: () => context.push('/post-job'),
-            )
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              const StubBanner(),
-              for (final p in posts)
-                Card(child: ListTile(
-                  title: Text(p.title),
-                  subtitle: Text('${p.pay} · ${p.area}\n${p.applicants} applicants · ${p.status}'),
-                  isThreeLine: true,
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (v) {
-                      final store = ref.read(stubProvider.notifier);
-                      switch (v) {
-                        case 'applicants':
-                          context.push('/applicants');
-                        case 'filled':
-                          store.updatePost(p.id, status: 'filled');
-                        case 'close':
-                          store.updatePost(p.id, status: 'closed');
-                        case 'repost':
-                          store.updatePost(p.id, status: 'open');
-                        case 'edit':
-                          _editTitle(context, ref, p);
-                      }
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'applicants', child: Text('View applicants')),
-                      PopupMenuItem(value: 'edit', child: Text('Edit title')),
-                      PopupMenuItem(value: 'filled', child: Text('Mark filled')),
-                      PopupMenuItem(value: 'close', child: Text('Close post')),
-                      PopupMenuItem(value: 'repost', child: Text('Repost (open again)')),
-                    ],
-                  ),
-                )),
-            ]),
+      body: _body(context, ref, session.isLoading, user, jobs),
     );
   }
 
-  Future<void> _editTitle(BuildContext context, WidgetRef ref, Post post) async {
-    final controller = TextEditingController(text: post.title);
-    final saved = await showDialog<bool>(
+  Widget _body(BuildContext context, WidgetRef ref, bool sessionLoading,
+      User? user, AsyncValue<List<EmployerJob>> jobs) {
+    if (sessionLoading && user == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (user == null) {
+      return ListView(padding: const EdgeInsets.all(16), children: const [
+        _SignInPrompt(text: 'Sign in to see the jobs you posted.'),
+      ]);
+    }
+    if (user.role == 'worker') {
+      return ListView(padding: const EdgeInsets.all(16), children: const [
+        _EnableHiring(),
+      ]);
+    }
+    return RefreshIndicator(
+      onRefresh: () => ref.refresh(employerJobsProvider.future),
+      child: jobs.when(
+        loading: () => ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: const [
+            Center(child: CircularProgressIndicator()),
+            SizedBox(height: 8),
+            Text('Loading your jobs. This can take a while on slow networks.'),
+          ],
+        ),
+        error: (error, _) => StateBlock(
+          icon: Icons.cloud_off_outlined,
+          title: 'Could not load your jobs',
+          text: errorText(error),
+          action: 'Try again',
+          onAction: () => ref.invalidate(employerJobsProvider),
+        ),
+        data: (list) => list.isEmpty
+            ? StateBlock(
+                icon: Icons.work_outline,
+                title: 'No jobs posted yet',
+                text: 'Post a part-time job and nearby workers can apply.',
+                action: 'Post a job',
+                onAction: () => context.push('/post-job'),
+              )
+            : ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  for (final job in list)
+                    Card(
+                      child: ListTile(
+                        title: Text(job.title),
+                        subtitle: Text(
+                          '${job.pay} · ${job.area}\n'
+                          '${job.applicantCount} applicants · '
+                          '${job.headcount} needed · ${job.statusLabel}',
+                        ),
+                        isThreeLine: true,
+                        trailing: PopupMenuButton<String>(
+                          onSelected: (value) {
+                            if (value == 'applicants') {
+                              context.push('/applicants/${job.id}', extra: job);
+                            } else if (value == 'close') {
+                              _closeJob(context, ref, job);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                                value: 'applicants', child: Text('View applicants')),
+                            if (!job.isClosed)
+                              const PopupMenuItem(
+                                  value: 'close', child: Text('Close post')),
+                            const PopupMenuItem(
+                              value: 'edit',
+                              enabled: false,
+                              child: Text('Edit / repost (not available yet)'),
+                            ),
+                          ],
+                        ),
+                        onTap: () =>
+                            context.push('/applicants/${job.id}', extra: job),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Future<void> _closeJob(
+      BuildContext context, WidgetRef ref, EmployerJob job) async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Edit title'),
-        content: TextField(controller: controller, autofocus: true),
+        title: const Text('Close this post?'),
+        content: Text(
+            '"${job.title}" will stop accepting applications. '
+            'Applicants you already hired keep their contact details.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep open')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Close post')),
         ],
       ),
     );
-    if (saved == true && controller.text.trim().isNotEmpty) {
-      ref.read(stubProvider.notifier).updatePost(post.id, title: controller.text.trim());
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(sessionProvider.notifier).patchAuthed(
+            '/api/v1/jobs/${job.id}/status',
+            data: {'status': 'closed'},
+          );
+      ref.invalidate(employerJobsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Post closed.')));
+      }
+    } catch (error) {
+      // No fake success: the list keeps the server state, error is shown.
+      ref.invalidate(employerJobsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
     }
-    controller.dispose();
   }
 }
 
-/// Screen 12 — applicants: sort, shortlist, hire, reject (stub).
-/// No phone numbers or exact addresses before hire.
+/// Screen 12 — applicants. Without a job id this is a picker over the
+/// employer's own jobs; with one it lists that job's applicants from
+/// GET /api/v1/jobs/:jobId/applications. Name and area only: no phone
+/// or exact address before hire, and no distance/rating (the API does
+/// not provide them yet).
 class ApplicantsScreen extends ConsumerStatefulWidget {
-  const ApplicantsScreen({super.key});
+  const ApplicantsScreen({super.key, this.jobId, this.jobTitle});
+  final String? jobId;
+  final String? jobTitle;
   @override
   ConsumerState<ApplicantsScreen> createState() => _ApplicantsState();
 }
 
 class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
-  String sort = 'distance';
+  final Set<String> _busy = {};
+
+  Future<void> _act(JobApplicant applicant, String status) async {
+    setState(() => _busy.add(applicant.id));
+    try {
+      await ref.read(sessionProvider.notifier).patchAuthed(
+            '/api/v1/applications/${applicant.id}/status',
+            data: {'status': status},
+          );
+      ref.invalidate(jobApplicantsProvider(widget.jobId!));
+      ref.invalidate(employerJobsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${applicant.displayName}: ${applicantStatusLabel(status)}')));
+      }
+    } catch (error) {
+      // Server refused (e.g. job filled): resync and show its message.
+      ref.invalidate(jobApplicantsProvider(widget.jobId!));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(applicant.id));
+    }
+  }
+
+  Future<void> _revealContact(JobApplicant applicant) async {
+    setState(() => _busy.add(applicant.id));
+    try {
+      final response = await ref
+          .read(sessionProvider.notifier)
+          .getAuthed<Map<String, dynamic>>(
+              '/api/v1/applications/${applicant.id}/contact');
+      final contact = parseHiredContact(response.data);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(applicant.displayName),
+          content: Text('Phone: ${contact.phone}\nArea: ${contact.area}'),
+          actions: [
+            FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done')),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(error is FormatException
+                ? error.message
+                : errorText(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(applicant.id));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final applicants = [...ref.watch(stubProvider).applicants];
-    switch (sort) {
-      case 'rating':
-        applicants.sort((a, b) => b.rating.compareTo(a.rating));
-      case 'availability':
-        applicants.sort((a, b) => a.availability.compareTo(b.availability));
-      default:
-        applicants.sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
-    }
+    final session = ref.watch(sessionProvider);
+    final user = session.valueOrNull;
+    final jobId = widget.jobId;
     return Scaffold(
-      appBar: AppBar(title: const Text('Applicants')),
-      body: applicants.isEmpty
-          ? const StateBlock(icon: Icons.people_outline, title: 'No applicants yet', text: 'Workers who apply will appear here.')
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              const StubBanner(),
-              Wrap(spacing: 8, children: [
-                for (final s in const [('distance', 'Nearest'), ('rating', 'Top rated'), ('availability', 'Availability')])
-                  ChoiceChip(label: Text(s.$2), selected: sort == s.$1, onSelected: (_) => setState(() => sort = s.$1)),
-              ]),
-              const SizedBox(height: 12),
-              for (final a in applicants)
-                Card(child: ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                  title: Text(a.name),
-                  subtitle: Text('~${a.distanceKm} km · ${a.area} · ★ ${a.rating}\nAvailable: ${a.availability} · ${a.status}'),
-                  isThreeLine: true,
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (v) => ref.read(stubProvider.notifier).setApplicantStatus(a.id, v),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'shortlisted', child: Text('Shortlist')),
-                      PopupMenuItem(value: 'hired', child: Text('Hire')),
-                      PopupMenuItem(value: 'rejected', child: Text('Reject')),
-                    ],
-                  ),
-                )),
-              const Text('Contact details are shared only after you hire someone.'),
-            ]),
+      appBar: AppBar(
+        title: Text(widget.jobTitle == null
+            ? 'Applicants'
+            : 'Applicants · ${widget.jobTitle}'),
+      ),
+      body: _body(session.isLoading, user, jobId),
+    );
+  }
+
+  Widget _body(bool sessionLoading, User? user, String? jobId) {
+    if (sessionLoading && user == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (user == null) {
+      return ListView(padding: const EdgeInsets.all(16), children: const [
+        _SignInPrompt(text: 'Sign in to review applicants for your jobs.'),
+      ]);
+    }
+    if (user.role == 'worker') {
+      return ListView(padding: const EdgeInsets.all(16), children: const [
+        _EnableHiring(),
+      ]);
+    }
+    return jobId == null ? _jobPicker() : _applicantList(jobId);
+  }
+
+  Widget _jobPicker() {
+    final jobs = ref.watch(employerJobsProvider);
+    return RefreshIndicator(
+      onRefresh: () => ref.refresh(employerJobsProvider.future),
+      child: jobs.when(
+        loading: () => ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: const [Center(child: CircularProgressIndicator())],
+        ),
+        error: (error, _) => StateBlock(
+          icon: Icons.cloud_off_outlined,
+          title: 'Could not load your jobs',
+          text: errorText(error),
+          action: 'Try again',
+          onAction: () => ref.invalidate(employerJobsProvider),
+        ),
+        data: (list) => list.isEmpty
+            ? StateBlock(
+                icon: Icons.work_outline,
+                title: 'No jobs posted yet',
+                text: 'Post a job first; its applicants will appear here.',
+                action: 'Post a job',
+                onAction: () => context.push('/post-job'),
+              )
+            : ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  const Text('Pick a job to review its applicants.'),
+                  const SizedBox(height: 12),
+                  for (final job in list)
+                    Card(
+                      child: ListTile(
+                        title: Text(job.title),
+                        subtitle: Text(
+                            '${job.applicantCount} applicants · ${job.statusLabel}'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () =>
+                            context.push('/applicants/${job.id}', extra: job),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _applicantList(String jobId) {
+    final applicants = ref.watch(jobApplicantsProvider(jobId));
+    return RefreshIndicator(
+      onRefresh: () => ref.refresh(jobApplicantsProvider(jobId).future),
+      child: applicants.when(
+        loading: () => ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: const [
+            Center(child: CircularProgressIndicator()),
+            SizedBox(height: 8),
+            Text('Loading applicants. This can take a while on slow networks.'),
+          ],
+        ),
+        error: (error, _) => StateBlock(
+          icon: Icons.cloud_off_outlined,
+          title: 'Could not load applicants',
+          text: errorText(error),
+          action: 'Try again',
+          onAction: () => ref.invalidate(jobApplicantsProvider(jobId)),
+        ),
+        data: (list) => list.isEmpty
+            ? const StateBlock(
+                icon: Icons.people_outline,
+                title: 'No applicants yet',
+                text: 'Workers who apply to this job will appear here.',
+              )
+            : ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  for (final applicant in list) _applicantCard(applicant),
+                  const SizedBox(height: 8),
+                  const Text(
+                      'Contact details are shared only after you hire someone.'),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _applicantCard(JobApplicant applicant) {
+    final busy = _busy.contains(applicant.id);
+    return Card(
+      child: ListTile(
+        leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+        title: Text(applicant.displayName),
+        subtitle: Text(
+          '${applicant.displayArea} · ${applicant.statusLabel}\n'
+          'Applied ${_date(applicant.createdAt)}',
+        ),
+        isThreeLine: true,
+        trailing: busy
+            ? const SizedBox(
+                width: 20, height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'contact') {
+                    _revealContact(applicant);
+                  } else {
+                    _act(applicant, value);
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (applicant.canShortlist)
+                    const PopupMenuItem(
+                        value: 'shortlisted', child: Text('Shortlist')),
+                  if (applicant.canHire)
+                    const PopupMenuItem(value: 'hired', child: Text('Hire')),
+                  if (applicant.canReject)
+                    const PopupMenuItem(
+                        value: 'rejected', child: Text('Reject')),
+                  if (applicant.canRevealContact)
+                    const PopupMenuItem(
+                        value: 'contact', child: Text('Show contact')),
+                  if (!applicant.canShortlist &&
+                      !applicant.canHire &&
+                      !applicant.canReject &&
+                      !applicant.canRevealContact)
+                    const PopupMenuItem(
+                      value: 'none',
+                      enabled: false,
+                      child: Text('No actions available'),
+                    ),
+                ],
+              ),
+      ),
     );
   }
 }

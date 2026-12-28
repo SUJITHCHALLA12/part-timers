@@ -198,6 +198,16 @@ describe("phase 1 api", () => {
     const jwtSecret = "employer-jobs-test-secret-at-least-32-chars";
     const employerJobsRepository = {
       async createJob() { throw new Error("not used"); },
+      async closeJob(jobId: string, employerId: string) {
+        expect(jobId).toBe("00000000-0000-4000-8000-000000000101");
+        expect(employerId).toBe("00000000-0000-4000-8000-000000000402");
+        return {
+          id: jobId, title: "Stock helper", category: "retail", description: "",
+          pay_amount_paise: 40000, pay_period: "day", area: "Central",
+          starts_at: null, ends_at: null, headcount: 2, status: "closed",
+          created_at: "2026-12-27T00:00:00.000Z", applicant_count: 3
+        };
+      },
       async listForEmployer(employerId: string) {
         expect(employerId).toBe("00000000-0000-4000-8000-000000000402");
         return [{
@@ -225,6 +235,43 @@ describe("phase 1 api", () => {
       .set("Authorization", `Bearer ${employerToken}`);
     expect(res.status).toBe(200);
     expect(res.body.data[0].applicant_count).toBe(3);
+  });
+
+  it("closing a job requires employer role and only accepts closed", async () => {
+    const jwtSecret = "close-job-test-secret-at-least-32-characters";
+    const employerJobsRepository = {
+      async createJob() { throw new Error("not used"); },
+      async listForEmployer() { return []; },
+      async closeJob(jobId: string) {
+        return {
+          id: jobId, title: "Stock helper", category: "retail", description: "",
+          pay_amount_paise: 40000, pay_period: "day", area: "Central",
+          starts_at: null, ends_at: null, headcount: 2, status: "closed",
+          created_at: "2026-12-27T00:00:00.000Z", applicant_count: 0
+        };
+      }
+    };
+    const app = createApp({ ...config, jwtSecret }, stubRepository, { employerJobsRepository });
+    const path = "/api/v1/jobs/00000000-0000-4000-8000-000000000101/status";
+    expect((await request(app).patch(path).send({ status: "closed" })).status).toBe(401);
+    const workerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000401", role: "worker",
+      displayName: null, area: null
+    }, jwtSecret);
+    expect((await request(app).patch(path)
+      .set("Authorization", `Bearer ${workerToken}`).send({ status: "closed" })).status).toBe(403);
+    const employerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000402", role: "employer",
+      displayName: null, area: null
+    }, jwtSecret);
+    const reopen = await request(app).patch(path)
+      .set("Authorization", `Bearer ${employerToken}`).send({ status: "open" });
+    expect(reopen.status).toBe(400);
+    expect(reopen.body.error.code).toBe("VALIDATION_ERROR");
+    const closed = await request(app).patch(path)
+      .set("Authorization", `Bearer ${employerToken}`).send({ status: "closed" });
+    expect(closed.status).toBe(200);
+    expect(closed.body.data.status).toBe("closed");
   });
 
   it("profile reads and updates require authentication", async () => {

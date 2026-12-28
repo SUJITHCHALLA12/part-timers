@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'features/account/screens.dart';
 import 'features/auth/login_screen.dart';
+import 'features/employer/data.dart';
 import 'features/employer/screens.dart';
 import 'features/jobs/data.dart';
 import 'features/jobs/screens.dart';
@@ -34,6 +35,13 @@ final _router = GoRouter(routes: [
   GoRoute(path: '/post-job', builder: (_, __) => const PostJobScreen()),
   GoRoute(path: '/my-posts', builder: (_, __) => const MyPostsScreen()),
   GoRoute(path: '/applicants', builder: (_, __) => const ApplicantsScreen()),
+  GoRoute(
+    path: '/applicants/:jobId',
+    builder: (_, state) => ApplicantsScreen(
+      jobId: state.pathParameters['jobId'],
+      jobTitle: state.extra is EmployerJob ? (state.extra! as EmployerJob).title : null,
+    ),
+  ),
   GoRoute(path: '/notifications', builder: (_, __) => const NotificationsScreen()),
   GoRoute(path: '/earnings', builder: (_, __) => const EarningsScreen()),
   GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),

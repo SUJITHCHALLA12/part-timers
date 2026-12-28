@@ -25,6 +25,9 @@ const createJobSchema = z.object({
   message: "ends_at must be on or after starts_at"
 });
 
+const jobParams = z.object({ jobId: z.string().uuid() });
+const closeJobSchema = z.object({ status: z.literal("closed") }).strict();
+
 export function employerJobsRouter(
   repository: EmployerJobsRepository | undefined,
   jwtSecret: string
@@ -48,6 +51,18 @@ export function employerJobsRouter(
       }
       const job = await repository.createJob(req.auth!.userId, input);
       res.status(201).json({ data: job });
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.patch("/jobs/:jobId/status", requireAuth(jwtSecret), requireRole("employer"), async (req, res, next) => {
+    try {
+      const { jobId } = jobParams.parse(req.params);
+      closeJobSchema.parse(req.body);
+      if (!repository) {
+        throw new ApiError(503, "JOBS_UNAVAILABLE", "Jobs are temporarily unavailable");
+      }
+      res.json({ data: await repository.closeJob(jobId, req.auth!.userId) });
     } catch (error) {
       next(error);
     }
