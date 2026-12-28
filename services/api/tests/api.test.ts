@@ -21,11 +21,17 @@ const stubRepository: JobsRepository = {
       nextCursor: null
     };
   },
+  async getGuestJob(id) {
+    const { jobs } = await this.listGuestJobs({ radiusM: 10000, limit: 20 });
+    return jobs.find((j) => j.id === id) ?? null;
+  },
   async jobsMeta() {
     return {
       open_jobs: 3, employers: 2,
       areas: [{ area: "Tadipatri", count: 2 }],
-      categories: [{ category: "retail", count: 2 }, { category: "food", count: 1 }]
+      categories: [{ category: "retail", count: 2 }, { category: "food", count: 1 }],
+      area_categories: [{ area: "Tadipatri", category: "retail", count: 2 }],
+      pay: { median_day_paise: 40000, min_day_paise: 30000, max_day_paise: 50000, sample: 3 }
     };
   }
 };
@@ -328,5 +334,25 @@ describe("jobs meta", () => {
   it("is honest when no database is configured", async () => {
     const res = await request(createApp(config, undefined)).get("/api/v1/jobs/meta");
     expect(res.status).toBe(503);
+  });
+});
+
+describe("seo endpoints", () => {
+  it("serves one open job by id and 404s unknown ids", async () => {
+    const app = createApp(config, stubRepository);
+    const ok = await request(app).get("/api/v1/jobs/00000000-0000-4000-8000-000000000101");
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.title).toBe("Evening shop helper");
+    const missing = await request(app).get("/api/v1/jobs/00000000-0000-4000-8000-000000000999");
+    expect(missing.status).toBe(404);
+  });
+  it("sitemap lists static, real area/category and job pages only", async () => {
+    const res = await request(createApp(config, stubRepository)).get("/api/v1/sitemap.xml");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/xml/);
+    expect(res.text).toContain("/jobs/tadipatri</loc>");
+    expect(res.text).toContain("/jobs/tadipatri/retail</loc>");
+    expect(res.text).toContain("/job/00000000-0000-4000-8000-000000000101</loc>");
+    expect(res.text).not.toContain("/jobs/tadipatri/food");
   });
 });

@@ -118,3 +118,5 @@ export const setApplicationStatus = async (id, status) =>
 
 export const checkLocation = (signals) =>
   raw('/api/v1/location/check', { method: 'POST', body: JSON.stringify(signals) });
+
+export const fetchJob = async (id) => (await raw(`/api/v1/jobs/${id}`)).data;

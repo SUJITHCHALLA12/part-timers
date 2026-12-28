@@ -22,6 +22,10 @@
   },
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/v2?__path=sitemap.xml"
+    },
+    {
       "source": "/api/v1/(.*)",
       "destination": "/api/v2?__path=$1"
     },

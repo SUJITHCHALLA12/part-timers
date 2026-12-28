@@ -4,6 +4,16 @@ import OtpModal from './components/OtpModal.jsx';
 import VpnBanner from './components/VpnBanner.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import { Header, Hero, ProofBand, CategoryFilter, JobList, HowItWorks, EmployerPitch, Safety, Earnings, FAQ, Footer } from './components/sections.jsx';
+import { AreaPage, JobPage, StaticPage } from './components/pages.jsx';
+import { setSeo } from './seo.js';
+
+const route = (() => {
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  if (parts[0] === 'jobs' && parts[1]) return { name: 'area', area: parts[1], category: parts[2] };
+  if (parts[0] === 'job' && parts[1]) return { name: 'job', id: parts[1] };
+  if (['safety', 'terms', 'privacy', 'help'].includes(parts[0])) return { name: 'static', page: parts[0] };
+  return { name: 'home' };
+})();
 
 export default function App() {
   const [jobs, setJobs] = useState([]);
@@ -44,6 +54,11 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (isSignedIn()) fetchMe().then(setUser).catch(() => setUser(null));
+    if (route.name === 'home') setSeo({
+      title: 'Part-Timers — part-time jobs near you',
+      description: 'Find part-time work near you or hire local help. Browse open jobs with clear pay, area and timings. No sign-in needed to browse, no fees charged to workers.',
+      path: '/',
+    });
   }, []);
 
   const signIn = (next) => {
@@ -73,6 +88,7 @@ export default function App() {
     );
   };
   const goEmployers = () => {
+    if (route.name !== 'home') { window.location.href = '/#employers'; return; }
     setView('home');
     requestAnimationFrame(() => document.getElementById('employers')?.scrollIntoView({ behavior: 'smooth' }));
   };
@@ -90,6 +106,13 @@ export default function App() {
     <main>
       {view === 'dashboard' && user ? (
         <Dashboard user={user} setUser={setUser} initialTab={intent} />
+      ) : route.name === 'area' ? (
+        <AreaPage areaSlug={route.area} categorySlug={route.category} meta={meta}
+          signIn={signIn} onEmployers={goEmployers} />
+      ) : route.name === 'job' ? (
+        <JobPage id={route.id} signIn={signIn} />
+      ) : route.name === 'static' ? (
+        <StaticPage page={route.page} />
       ) : (<>
         <Hero query={query} setQuery={setQuery} area={area} setArea={setArea}
           areas={meta?.areas ?? []}
@@ -106,10 +129,10 @@ export default function App() {
           <JobList status={status} jobs={shown} slow={slow} retry={() => load()} signIn={signIn}
             clear={clearFilters} filtered={filtered} onEmployers={goEmployers} />
         </section>
-        <HowItWorks /><EmployerPitch signIn={signIn} /><Safety /><Earnings /><FAQ />
+        <HowItWorks /><EmployerPitch signIn={signIn} /><Safety /><Earnings meta={meta} /><FAQ />
       </>)}
     </main>
-    <Footer />
+    <Footer meta={meta} />
     <OtpModal open={otp} onClose={() => setOtp(false)}
       onSignedIn={(u) => { setUser(u); setOtp(false); setView('dashboard'); }} />
   </>);

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { slugify } from '../seo.js';
 
 export const Header = ({ signIn, user, onDashboard, onSignOut, onEmployers }) => (
   <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav><a href="#jobs">Jobs</a><a href="#how">How it works</a><a href="#safety">Safety</a>
@@ -80,7 +81,8 @@ export const JobCard = ({ job, onApply }) => (
       job.applicant_count > 0 && `${job.applicant_count} applied`,
     ].filter(Boolean).join(' · ')}</p>
     {job.description && <p>{job.description}</p>}
-    <button className="cta" onClick={onApply}>Apply</button>
+    <div className="job-actions"><button className="cta" onClick={onApply}>Apply</button>
+      <a href={`/job/${job.id}`}>Share job</a></div>
   </article>
 );
 
@@ -102,12 +104,19 @@ export function JobList({ status, jobs, slow, retry, signIn, clear, filtered, on
 }
 
 export const HowItWorks = () => (
-  <section id="how"><h2>How it works</h2><div className="grid">
-    {[['Browse jobs near you', 'See pay, area and timings before you sign up for anything.'],
-      ['Apply in one tap', 'Sign in with a one-time code on WhatsApp — no password to remember.'],
-      ['Talk to the employer', 'Your phone number is shared only after the employer hires you.']]
-      .map(([t, d], i) => <div className="card" key={t}><b>{i + 1}</b><h3>{t}</h3><p>{d}</p></div>)}
-  </div></section>
+  <section id="how"><h2>How it works</h2>
+    <h3>For workers</h3><div className="grid">
+      {[['Browse jobs near you', 'See pay, area and timings before you sign up for anything.'],
+        ['Apply in one tap', 'Sign in with a one-time code on WhatsApp — no password to remember.'],
+        ['Talk to the employer', 'Your phone number is shared only after the employer hires you. Agree pay before your first shift.']]
+        .map(([t, d], i) => <div className="card" key={t}><b>{i + 1}</b><h3>{t}</h3><p>{d}</p></div>)}
+    </div>
+    <h3>For employers</h3><div className="grid">
+      {[['Post a job free', 'Title, honest pay, exact area and shift days — a few minutes, no listing fee right now.'],
+        ['Review nearby applicants', 'See who applied from around your area; shortlist, reject or hire.'],
+        ['Hire and exchange contact', 'Phone numbers are shared only after you confirm a hire. Pay the worker as agreed.']]
+        .map(([t, d], i) => <div className="card" key={t}><b>{i + 1}</b><h3>{t}</h3><p>{d}</p></div>)}
+    </div></section>
 );
 
 export const EmployerPitch = ({ signIn }) => (
@@ -134,10 +143,18 @@ export const Safety = () => (
   </div></section>
 );
 
-export function Earnings() {
-  const [pay, setPay] = useState(''), [days, setDays] = useState('');
-  return <section className="card"><h2>Estimate your earnings</h2><input type="number" min="0" placeholder="Pay per day (₹)" value={pay} onChange={(e) => setPay(e.target.value)} />
-    <input type="number" min="0" max="31" placeholder="Days per month" value={days} onChange={(e) => setDays(e.target.value)} /><p><strong>₹{(pay * days).toLocaleString('en-IN')}</strong> per month, an estimate from your numbers</p></section>;
+export function Earnings({ meta }) {
+  const typical = meta?.pay ? Math.round(meta.pay.median_day_paise / 100) : null;
+  const [pay, setPay] = useState(''), [days, setDays] = useState('12');
+  useEffect(() => { if (typical && !pay) setPay(String(typical)); }, [typical]); // eslint-disable-line
+  if (!typical) return null; // No real listings yet: no invented pay, no ₹0 estimator.
+  return <section className="card"><h2>Estimate your earnings</h2>
+    <p>Typical open jobs here pay about ₹{typical.toLocaleString('en-IN')} a day
+      (₹{Math.round(meta.pay.min_day_paise / 100).toLocaleString('en-IN')}–₹{Math.round(meta.pay.max_day_paise / 100).toLocaleString('en-IN')}
+      across {meta.pay.sample} day/shift listings).</p>
+    <input type="number" min="0" aria-label="Pay per day in rupees" placeholder="Pay per day (₹)" value={pay} onChange={(e) => setPay(e.target.value)} />
+    <input type="number" min="0" max="31" aria-label="Days per month" placeholder="Days per month" value={days} onChange={(e) => setDays(e.target.value)} />
+    <p><strong>₹{(pay * days).toLocaleString('en-IN')}</strong> per month, an estimate from these numbers</p></section>;
 }
 
 export const FAQ = () => (
@@ -150,12 +167,22 @@ export const FAQ = () => (
   ].map(([q, a]) => <details className="card" key={q}><summary>{q}</summary><p>{a}</p></details>)}</section>
 );
 
-export const Footer = () => (
+export const Footer = ({ meta }) => (
   <footer>
-    <div className="logo"><img src="/logo.svg" alt="" width="28" height="28" /> Part-Timers · local part-time work</div>
-    <nav aria-label="Footer">
-      <a href="#jobs">Jobs</a><a href="#employers">For employers</a><a href="#how">How it works</a>
-      <a href="#safety">Safety</a><a href="#faq">FAQ</a>
-    </nav>
+    <div className="footer-cols">
+      <div><div className="logo"><img src="/logo.svg" alt="" width="28" height="28" /> Part-Timers</div>
+        <p>Local part-time work in India. No fees charged to workers.</p></div>
+      {meta?.areas?.length > 0 && <nav aria-label="Jobs by area"><h3>Jobs by area</h3>
+        {meta.areas.slice(0, 8).map(({ area, count }) => (
+          <a key={area} href={`/jobs/${slugify(area)}`}>Part-time jobs in {area} · {count}</a>))}</nav>}
+      {meta?.area_categories?.length > 0 && <nav aria-label="Jobs by category"><h3>Popular searches</h3>
+        {meta.area_categories.slice(0, 8).map(({ area, category, count }) => (
+          <a key={`${area}-${category}`} href={`/jobs/${slugify(area)}/${slugify(category)}`}>
+            {category} jobs in {area} · {count}</a>))}</nav>}
+      <nav aria-label="Company"><h3>Part-Timers</h3>
+        <a href="/#jobs">Open jobs</a><a href="/#employers">For employers</a>
+        <a href="/#how">How it works</a><a href="/safety">Safety</a>
+        <a href="/help">Help &amp; FAQ</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></nav>
+    </div>
   </footer>
 );
