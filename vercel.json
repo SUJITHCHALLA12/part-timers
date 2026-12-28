@@ -6,7 +6,7 @@
       "main": true
     }
   },
-  "installCommand": "npm install && cd services/api && npm install --omit=dev && cd ../../apps/web && npm install",
+  "installCommand": "npm install && cd services/api && npm install --omit=dev && cd ../../apps/web && npm install --include=dev",
   "buildCommand": "cd apps/web && npm run build",
   "outputDirectory": "apps/web/dist",
   "framework": null,
