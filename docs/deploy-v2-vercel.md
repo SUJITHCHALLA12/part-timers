@@ -33,6 +33,16 @@ Both databases need:
 - the provider's **pooled** connection string (serverless instances
   open many short-lived connections; the pooler absorbs them, and the
   app also caps its own pool at 3 connections per instance)
+- TLS with strict certificate verification: remote database
+  connections always verify the server certificate. Append
+  `sslmode=verify-full` to both pooled connection strings (with `?`
+  or `&` as appropriate) so the requirement is explicit in the
+  string itself. If verification fails against a pooler hostname, do
+  not weaken it (no `sslmode=disable`, no unverified mode): use the
+  provider's CA certificate for that endpoint, or a hostname whose
+  certificate matches (for example the provider's direct host for
+  migrations, keeping the pooled host for the app only if its
+  certificate verifies), then re-check `/api/v1/health`
 
 ## Environment variables in Vercel
 
