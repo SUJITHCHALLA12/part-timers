@@ -58,3 +58,154 @@ class PostJobInput {
     };
   }
 }
+
+/// One of the employer's own jobs, from GET /api/v1/employer/jobs.
+/// The API returns no phone or exact location here.
+class EmployerJob {
+  const EmployerJob({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.description,
+    required this.payAmountPaise,
+    required this.payPeriod,
+    required this.area,
+    required this.headcount,
+    required this.status,
+    required this.applicantCount,
+    required this.createdAt,
+    this.startsAt,
+    this.endsAt,
+  });
+
+  factory EmployerJob.fromJson(Map<String, dynamic> json) => EmployerJob(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        category: json['category'] as String,
+        description: json['description'] as String? ?? '',
+        payAmountPaise: (json['pay_amount_paise'] as num).toInt(),
+        payPeriod: json['pay_period'] as String,
+        area: json['area'] as String,
+        headcount: (json['headcount'] as num).toInt(),
+        status: json['status'] as String,
+        applicantCount: (json['applicant_count'] as num?)?.toInt() ?? 0,
+        createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
+        startsAt: json['starts_at'] == null
+            ? null
+            : DateTime.parse(json['starts_at'] as String).toLocal(),
+        endsAt: json['ends_at'] == null
+            ? null
+            : DateTime.parse(json['ends_at'] as String).toLocal(),
+      );
+
+  final String id, title, category, description, payPeriod, area, status;
+  final int payAmountPaise, headcount, applicantCount;
+  final DateTime createdAt;
+  final DateTime? startsAt, endsAt;
+
+  bool get isOpen => status == 'open';
+  bool get isClosed => status == 'closed';
+
+  String get pay {
+    final rupees = payAmountPaise / 100;
+    final amount =
+        payAmountPaise % 100 == 0 ? rupees.toStringAsFixed(0) : rupees.toStringAsFixed(2);
+    return '₹$amount / $payPeriod';
+  }
+
+  String get statusLabel => jobStatusLabel(status);
+}
+
+String jobStatusLabel(String status) => switch (status) {
+      'open' => 'Open',
+      'filled' => 'Filled',
+      'closed' => 'Closed',
+      _ => status,
+    };
+
+/// Dashboard counts derived from the employer's real job list.
+({int openPosts, int totalApplicants}) employerStats(List<EmployerJob> jobs) => (
+      openPosts: jobs.where((job) => job.isOpen).length,
+      totalApplicants: jobs.fold<int>(0, (sum, job) => sum + job.applicantCount),
+    );
+
+List<EmployerJob> parseEmployerJobs(Object? body) {
+  final rows = body is Map ? body['data'] as List? ?? const [] : const [];
+  return [
+    for (final row in rows) EmployerJob.fromJson(row as Map<String, dynamic>),
+  ];
+}
+
+/// One applicant for a job, from GET /api/v1/jobs/:jobId/applications.
+/// The API provides name and area only: no phone, distance or rating
+/// before a hire is confirmed.
+class JobApplicant {
+  const JobApplicant({
+    required this.id,
+    required this.status,
+    required this.createdAt,
+    this.workerName,
+    this.workerArea,
+  });
+
+  factory JobApplicant.fromJson(Map<String, dynamic> json) => JobApplicant(
+        id: json['id'] as String,
+        status: json['status'] as String,
+        createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
+        workerName: json['worker_name'] as String?,
+        workerArea: json['worker_area'] as String?,
+      );
+
+  final String id, status;
+  final DateTime createdAt;
+  final String? workerName, workerArea;
+
+  String get displayName =>
+      workerName == null || workerName!.trim().isEmpty ? 'Worker' : workerName!.trim();
+  String get displayArea =>
+      workerArea == null || workerArea!.trim().isEmpty ? 'Area not shared' : workerArea!.trim();
+  String get statusLabel => applicantStatusLabel(status);
+
+  // Mirrors the API transition rules; the server still has the final say.
+  bool get canShortlist => status == 'applied';
+  bool get canHire => status == 'applied' || status == 'shortlisted';
+  bool get canReject => status == 'applied' || status == 'shortlisted';
+  bool get canRevealContact => status == 'hired';
+}
+
+String applicantStatusLabel(String status) => switch (status) {
+      'applied' => 'Applied',
+      'shortlisted' => 'Shortlisted',
+      'hired' => 'Hired',
+      'rejected' => 'Rejected',
+      'withdrawn' => 'Withdrawn',
+      _ => status,
+    };
+
+List<JobApplicant> parseJobApplicants(Object? body) {
+  final rows = body is Map ? body['data'] as List? ?? const [] : const [];
+  return [
+    for (final row in rows) JobApplicant.fromJson(row as Map<String, dynamic>),
+  ];
+}
+
+/// Contact details revealed only after hiring, from
+/// GET /api/v1/applications/:applicationId/contact.
+class HiredContact {
+  const HiredContact({required this.phone, required this.area});
+
+  factory HiredContact.fromJson(Map<String, dynamic> json) => HiredContact(
+        phone: json['contact_phone'] as String,
+        area: json['area'] as String,
+      );
+
+  final String phone, area;
+}
+
+HiredContact parseHiredContact(Object? body) {
+  final data = body is Map ? body['data'] : null;
+  if (data is! Map<String, dynamic>) {
+    throw const FormatException('Contact details were not returned.');
+  }
+  return HiredContact.fromJson(data);
+}

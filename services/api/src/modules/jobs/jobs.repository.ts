@@ -67,6 +67,7 @@ export interface EmployerJob extends Omit<CreatedJob, "status"> {
 export interface EmployerJobsRepository {
   createJob(employerId: string, input: CreateJobInput): Promise<CreatedJob>;
   listForEmployer(employerId: string): Promise<EmployerJob[]>;
+  closeJob(jobId: string, employerId: string): Promise<EmployerJob>;
 }
 
 interface Cursor { d: number | null; c: string; id: string }
@@ -89,6 +90,24 @@ export function decodeCursor(raw: string): Cursor {
 export function approximateDistance(distanceM: number | null): number | null {
   if (distanceM === null) return null;
   return Math.max(100, Math.round(distanceM / 100) * 100);
+}
+
+function toEmployerJob(row: Record<string, unknown>): EmployerJob {
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    category: String(row.category),
+    description: String(row.description),
+    pay_amount_paise: Number(row.pay_amount_paise),
+    pay_period: String(row.pay_period),
+    area: String(row.area),
+    starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
+    ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+    headcount: Number(row.headcount),
+    status: String(row.status),
+    created_at: new Date(row.created_at as string).toISOString(),
+    applicant_count: Number(row.applicant_count)
+  };
 }
 
 export class PgJobsRepository implements JobsRepository, EmployerJobsRepository {
@@ -144,21 +163,36 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
        LIMIT 100`,
       [employerId]
     );
-    return (result.rows as Array<Record<string, unknown>>).map((row) => ({
-      id: String(row.id),
-      title: String(row.title),
-      category: String(row.category),
-      description: String(row.description),
-      pay_amount_paise: Number(row.pay_amount_paise),
-      pay_period: String(row.pay_period),
-      area: String(row.area),
-      starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
-      ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
-      headcount: Number(row.headcount),
-      status: String(row.status),
-      created_at: new Date(row.created_at as string).toISOString(),
-      applicant_count: Number(row.applicant_count)
-    }));
+    return (result.rows as Array<Record<string, unknown>>).map(toEmployerJob);
+  }
+
+  async closeJob(jobId: string, employerId: string): Promise<EmployerJob> {
+    const existing = await this.pool.query(
+      "SELECT employer_id FROM jobs WHERE id = $1 AND deleted_at IS NULL",
+      [jobId]
+    );
+    if (!existing.rows[0]) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
+    if (String(existing.rows[0].employer_id) !== employerId) {
+      throw new ApiError(403, "JOB_NOT_OWNED", "You can only close your own jobs");
+    }
+    // Idempotent: closing an already-closed job returns it unchanged.
+    await this.pool.query(
+      "UPDATE jobs SET status = 'closed', updated_at = now() WHERE id = $1 AND status <> 'closed'",
+      [jobId]
+    );
+    const result = await this.pool.query(
+      `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise,
+              j.pay_period, j.area, j.starts_at, j.ends_at, j.headcount,
+              j.status, j.created_at,
+              COUNT(a.id)::int AS applicant_count
+       FROM jobs j
+       LEFT JOIN applications a ON a.job_id = j.id
+       WHERE j.id = $1 AND j.deleted_at IS NULL
+       GROUP BY j.id`,
+      [jobId]
+    );
+    if (!result.rows[0]) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
+    return toEmployerJob(result.rows[0] as Record<string, unknown>);
   }
 
   async listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }> {

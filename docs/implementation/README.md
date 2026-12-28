@@ -15,7 +15,7 @@ each phase doc below is self-contained enough to execute from its issue.
 | 2 | [phase-2-auth.md](phase-2-auth.md) | merged; owner setup pending | PR #22 — WhatsApp OTP + rotating JWT sessions merged; real-send setup remains an owner step | WhatsApp OTP + JWT sessions |
 | 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | in progress | PR #31 adds apply/withdraw; current slice adds worker history and mobile wiring; employer job writes and hiring remain | Users, jobs, applications, hiring |
 | 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | partial | PR #27 adds guest jobs and OTP; PR #33 wires apply/history/withdraw; the profile slice wires name/area; saved jobs and location discovery remain | Worker app: nearby feed, apply |
-| 5 | [phase-5-employer.md](phase-5-employer.md) | ~25% — partial | web/mobile post-job on legacy API | Employer post/review/hire/rate |
+| 5 | [phase-5-employer.md](phase-5-employer.md) | partial | mobile post-job, dashboard, my-jobs, applicant review/hire and close-post on v2 API; edit/repost, completion and ratings remain | Employer post/review/hire/rate |
 | 6 | [phase-6-launch.md](phase-6-launch.md) | ~5% — not started | Android APK workflow exists; signing suspect open | FCM, ratings polish, Play Store |
 
 Overall: roughly **35%** of the phase plan, weighted by phase size.
@@ -31,7 +31,7 @@ Built and merged: legacy JS/SQLite API still serving production;
 Vite + React website (PR #17) using the legacy API; v2 TypeScript API
 with PostGIS guest jobs (PR #19), OTP/JWT (PR #22), profile read/update
 (PR #26), and API boundary hardening (PR #28); Flutter UI extension
-(PR #27) with v2 guest jobs and OTP. Mobile profile name/area and application flows use the v2 API in active slices; saved jobs and employer actions remain local stubs. In progress: Phase 1 CI and
+(PR #27) with v2 guest jobs and OTP. Mobile profile name/area, application flows and employer dashboard/my-jobs/applicant review use the v2 API; saved jobs remain a local stub and employer edit/repost, completion and ratings are not built yet. In progress: Phase 1 CI and
 PostGIS proof, followed by separate v2 production cutover work; Phase 3
 core domain beyond worker applications. Phase 2 auth code is merged, while real
 WhatsApp sender setup remains an owner step. Known gaps are tracked in
