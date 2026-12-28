@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  applyToJob, ensureBothRole, fetchApplicants, fetchJobs, fetchMyApplications,
-  fetchMyJobs, postJob, setApplicationStatus, withdrawApplication,
+  applyToJob, ensureBothRole, fetchApplicants, fetchEmployerProfile, fetchJobs,
+  fetchMyApplications, fetchMyJobs, fetchWorkerProfile, postJob,
+  setApplicationStatus, withdrawApplication,
 } from '../api.js';
+import {
+  ApplyGateSheet, MyProfile, PostGateSheet, PublicWorkerProfile,
+} from './Profiles.jsx';
 
 export const payLabel = (paise, period) =>
   `₹${(paise / 100).toLocaleString('en-IN')} / ${period}`;
@@ -44,8 +48,20 @@ function WorkerDashboard({ user, setUser }) {
   const apps = useLoad(fetchMyApplications);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
+  const [gateJob, setGateJob] = useState(null);
   const appliedIds = new Set((apps.data ?? []).filter((a) => a.status !== 'withdrawn')
     .map((a) => a.job_id));
+
+  async function apply(job) {
+    try {
+      const profile = await fetchWorkerProfile();
+      if (!profile?.apply_ready) { setGateJob(job); return; }
+    } catch { setGateJob(job); return; }
+    await act(job.id, async () => {
+      setUser(await ensureBothRole(user));
+      await applyToJob(job.id);
+    }, 'Applied. The employer can now review your application.');
+  }
 
   async function act(key, fn, done) {
     setBusy(key); setNotice('');
@@ -65,16 +81,25 @@ function WorkerDashboard({ user, setUser }) {
           <p>{j.area} · {j.category}{whenLabel(j.starts_at) ? ` · ${whenLabel(j.starts_at)}` : ''}</p>
           {j.description && <p>{j.description}</p>}
           <button className="cta" disabled={busy === j.id || appliedIds.has(j.id)}
-            onClick={() => act(j.id, async () => {
-              setUser(await ensureBothRole(user));
-              await applyToJob(j.id);
-            }, 'Applied. The employer can now review your application.')}>
+            onClick={() => apply(j)}>
             {appliedIds.has(j.id) ? 'Applied' : busy === j.id ? 'Applying…' : 'Apply'}
           </button>
         </article>))}
       </div>}
     </State>
 
+    {gateJob && (
+      <ApplyGateSheet onClose={() => setGateJob(null)}
+        onDone={async (saved) => {
+          if (!saved?.apply_ready) return;
+          const job = gateJob;
+          setGateJob(null);
+          await act(job.id, async () => {
+            setUser(await ensureBothRole(user));
+            await applyToJob(job.id);
+          }, 'Applied. The employer can now review your application.');
+        }} />
+    )}
     <h2>My applications</h2>
     <State state={apps} empty="You have not applied to any job yet.">
       {(list) => list.map((a) => (
@@ -102,6 +127,7 @@ function PostJobForm({ user, setUser, onPosted }) {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [gate, setGate] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   async function submit(e) {
@@ -115,6 +141,14 @@ function PostJobForm({ user, setUser, onPosted }) {
       || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
       return setError('Enter valid job coordinates. In Google Maps, long-press the place to copy latitude and longitude. Workers only see approximate distance.');
     }
+    try {
+      const profile = await fetchEmployerProfile();
+      if (!profile?.post_ready) { setGate(true); return; }
+    } catch { setGate(true); return; }
+    await doPost(pay, lat, lng);
+  }
+
+  async function doPost(pay, lat, lng) {
     setBusy(true); setError('');
     try {
       setUser(await ensureBothRole(user));
@@ -130,7 +164,7 @@ function PostJobForm({ user, setUser, onPosted }) {
     finally { setBusy(false); }
   }
 
-  return (
+  return (<>
     <form className="card" onSubmit={submit}>
       <h3>Post a job</h3>
       {error && <p role="alert">{error}</p>}
@@ -148,13 +182,23 @@ function PostJobForm({ user, setUser, onPosted }) {
       <label>Workers needed<input type="number" min="1" max="100" value={form.headcount} onChange={set('headcount')} /></label>
       <button className="cta" disabled={busy}>{busy ? 'Posting…' : 'Post job'}</button>
     </form>
-  );
+    {gate && (
+        <PostGateSheet onClose={() => setGate(false)}
+          onDone={async (saved) => {
+            if (!saved?.post_ready) return;
+            setGate(false);
+            await doPost(Math.round(Number(form.pay) * 100),
+              Number(form.lat), Number(form.lng));
+          }} />
+    )}
+  </>);
 }
 
 function Applicants({ job }) {
   const apps = useLoad(() => fetchApplicants(job.id), [job.id]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [profileId, setProfileId] = useState(null);
   async function act(id, status) {
     setBusy(id); setError('');
     try { await setApplicationStatus(id, status); apps.reload(); }
@@ -168,6 +212,10 @@ function Applicants({ job }) {
         <div className="applicant" key={a.id}>
           <span>{a.worker_name || 'Worker'}{a.worker_area ? ` · ${a.worker_area}` : ''}
             {' '}· <strong>{a.status}</strong></span>
+          <button onClick={() => setProfileId(profileId === a.id ? null : a.id)}>
+            {profileId === a.id ? 'Hide profile' : 'View profile'}
+          </button>
+          {profileId === a.id && <PublicWorkerProfile applicationId={a.id} />}
           {a.status === 'applied' && <>
             <button disabled={busy === a.id} onClick={() => act(a.id, 'shortlisted')}>Shortlist</button>
             <button disabled={busy === a.id} onClick={() => act(a.id, 'rejected')}>Reject</button>
@@ -215,10 +263,14 @@ export default function Dashboard({ user, setUser, initialTab }) {
           onClick={() => setTab('worker')}>Find work</button>
         <button role="tab" aria-selected={tab === 'employer'} aria-pressed={tab === 'employer'}
           onClick={() => setTab('employer')}>Hire workers</button>
+        <button role="tab" aria-selected={tab === 'profile'} aria-pressed={tab === 'profile'}
+          onClick={() => setTab('profile')}>My profile</button>
       </div>
       {tab === 'worker'
         ? <WorkerDashboard user={user} setUser={setUser} />
-        : <EmployerDashboard user={user} setUser={setUser} />}
+        : tab === 'employer'
+          ? <EmployerDashboard user={user} setUser={setUser} />
+          : <MyProfile />}
       <div className="card">
         <p>Messages, notifications, earnings and payments are not available yet.</p>
       </div>

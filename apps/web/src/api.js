@@ -120,3 +120,26 @@ export const checkLocation = (signals) =>
   raw('/api/v1/location/check', { method: 'POST', body: JSON.stringify(signals) });
 
 export const fetchJob = async (id) => (await raw(`/api/v1/jobs/${id}`)).data;
+
+const put = async (path, body) =>
+  (await authed(path, { method: 'PUT', body: JSON.stringify(body) })).data;
+export const fetchQuickStart = async () => (await authed('/api/v1/me/quick-start')).data;
+export const saveQuickStart = (body) => put('/api/v1/me/quick-start', body);
+export const fetchWorkerProfile = async () =>
+  (await authed('/api/v1/me/worker-profile')).data;
+export const saveWorkerProfile = (body) => put('/api/v1/me/worker-profile', body);
+export const saveAvailability = (slots) => put('/api/v1/me/availability', { slots });
+export const fetchEmployerProfile = async () =>
+  (await authed('/api/v1/me/employer-profile')).data;
+export const saveEmployerProfile = (body) => put('/api/v1/me/employer-profile', body);
+export const fetchApplicantProfile = async (applicationId) =>
+  (await authed(`/api/v1/applications/${applicationId}/worker-profile`)).data;
+export const fetchPublicEmployer = async (employerId) =>
+  (await authed(`/api/v1/employers/${employerId}`)).data;
+export const reportUser = async (body) =>
+  (await authed('/api/v1/reports', { method: 'POST', body: JSON.stringify(body) })).data;
+export const blockUser = async (userId) =>
+  (await authed(`/api/v1/blocks/${userId}`, { method: 'POST' })).data;
+export const unblockUser = async (userId) =>
+  (await authed(`/api/v1/blocks/${userId}`, { method: 'DELETE' })).data;
+export const fetchBlocks = async () => (await authed('/api/v1/me/blocks')).data ?? [];
