@@ -7,6 +7,5 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   base: process.env.VITE_BASE || '/',
   plugins: [react(), tailwindcss()],
-  build: { rollupOptions: { input: ['index.html', 'account.html'] } },
   server: { port: 5173, proxy: { '/api': 'http://localhost:3000' } },
 });

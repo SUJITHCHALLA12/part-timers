@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { sendOtp, verifyOtp } from '../api.js';
+import { requestOtp, verifyOtp } from '../api.js';
 
-export default function OtpModal({ open, onClose }) {
+export default function OtpModal({ open, onClose, onSignedIn }) {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState('phone');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [devOtp, setDevOtp] = useState('');
   const phoneRef = useRef(null);
   useEffect(() => { if (open) phoneRef.current?.focus(); }, [open]);
   if (!open) return null;
@@ -17,8 +16,7 @@ export default function OtpModal({ open, onClose }) {
     if (!/^\d{10}$/.test(phone)) return setError('Enter a valid 10-digit mobile number.');
     setBusy(true); setError('');
     try {
-      const data = await sendOtp(phone);
-      setDevOtp(data.devOtp ?? '');
+      await requestOtp(phone);
       setStep('otp');
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
@@ -29,8 +27,10 @@ export default function OtpModal({ open, onClose }) {
     setBusy(true); setError('');
     try {
       const data = await verifyOtp(phone, otp);
-      if (data.token) localStorage.setItem('wc_token', data.token);
-      window.location.assign('account.html'); // resumes pt_intent
+      if (data.mfa_required) {
+        return setError('This account has an authenticator step that is not available on the website yet. Sign in from the app.');
+      }
+      onSignedIn(data.user);
     } catch (err) { setError(err.message); setBusy(false); }
   }
 
@@ -53,8 +53,7 @@ export default function OtpModal({ open, onClose }) {
               </form>
             ) : (
               <form onSubmit={handleVerify}>
-                <p className="text-secondary">OTP sent to +91 {phone}</p>
-                {devOtp && <div className="alert alert-info">Dev OTP: {devOtp}</div>}
+                <p className="text-secondary">Code sent on WhatsApp to +91 {phone}</p>
                 <label className="form-label" htmlFor="otp-code">One-time password</label>
                 <input id="otp-code" className="form-control tracking-widest" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="123456" />
                 <button className="btn btn-primary w-100 mt-3" disabled={busy}>{busy ? 'Verifying…' : 'Verify & sign in'}</button>

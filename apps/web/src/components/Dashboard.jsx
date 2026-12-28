@@ -1,0 +1,227 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  applyToJob, ensureBothRole, fetchApplicants, fetchJobs, fetchMyApplications,
+  fetchMyJobs, postJob, setApplicationStatus, withdrawApplication,
+} from '../api.js';
+
+export const payLabel = (paise, period) =>
+  `₹${(paise / 100).toLocaleString('en-IN')} / ${period}`;
+const whenLabel = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', {
+  day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+}) : null);
+
+function useLoad(loader, deps = []) {
+  const [state, setState] = useState({ status: 'loading', data: null, error: '' });
+  const load = useCallback(async () => {
+    if (!navigator.onLine) return setState({ status: 'offline', data: null, error: '' });
+    setState((s) => ({ ...s, status: 'loading', error: '' }));
+    try {
+      setState({ status: 'ready', data: await loader(), error: '' });
+    } catch (e) {
+      setState({
+        status: navigator.onLine ? 'error' : 'offline', data: null,
+        error: e.message || 'Could not load. Please try again.',
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => { load(); }, [load]);
+  return { ...state, reload: load };
+}
+
+function State({ state, empty, children }) {
+  if (state.status === 'loading') return <div className="card" role="status">Loading…</div>;
+  if (state.status === 'offline') return (
+    <div className="card"><p>You are offline.</p><button onClick={state.reload}>Retry</button></div>);
+  if (state.status === 'error') return (
+    <div className="card"><p>{state.error}</p><button onClick={state.reload}>Retry</button></div>);
+  if (!state.data?.length) return <div className="card"><p>{empty}</p></div>;
+  return children(state.data);
+}
+
+function WorkerDashboard({ user, setUser }) {
+  const jobs = useLoad(() => fetchJobs());
+  const apps = useLoad(fetchMyApplications);
+  const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
+  const appliedIds = new Set((apps.data ?? []).filter((a) => a.status !== 'withdrawn')
+    .map((a) => a.job_id));
+
+  async function act(key, fn, done) {
+    setBusy(key); setNotice('');
+    try { await fn(); setNotice(done); apps.reload(); }
+    catch (e) { setNotice(e.message); }
+    finally { setBusy(''); }
+  }
+
+  return (<>
+    <h2>Find work</h2>
+    {notice && <div className="card" role="status">{notice}</div>}
+    <State state={jobs} empty="No open jobs right now. Check back soon.">
+      {(list) => <div className="grid">{list.map((j) => (
+        <article className="card" key={j.id}>
+          <h3>{j.title}</h3>
+          <strong>{payLabel(j.pay_amount_paise, j.pay_period)}</strong>
+          <p>{j.area} · {j.category}{whenLabel(j.starts_at) ? ` · ${whenLabel(j.starts_at)}` : ''}</p>
+          {j.description && <p>{j.description}</p>}
+          <button className="cta" disabled={busy === j.id || appliedIds.has(j.id)}
+            onClick={() => act(j.id, async () => {
+              setUser(await ensureBothRole(user));
+              await applyToJob(j.id);
+            }, 'Applied. The employer can now review your application.')}>
+            {appliedIds.has(j.id) ? 'Applied' : busy === j.id ? 'Applying…' : 'Apply'}
+          </button>
+        </article>))}
+      </div>}
+    </State>
+
+    <h2>My applications</h2>
+    <State state={apps} empty="You have not applied to any job yet.">
+      {(list) => list.map((a) => (
+        <article className="card" key={a.id}>
+          <h3>{a.title}</h3>
+          <p>{payLabel(a.pay_amount_paise, a.pay_period)} · {a.area} · {a.category}</p>
+          <p>Status: <strong>{a.status}</strong></p>
+          {['applied', 'shortlisted'].includes(a.status) && (
+            <button disabled={busy === a.id}
+              onClick={() => act(a.id, () => withdrawApplication(a.id), 'Application withdrawn.')}>
+              {busy === a.id ? 'Withdrawing…' : 'Withdraw'}
+            </button>)}
+        </article>))}
+    </State>
+  </>);
+}
+
+const CATEGORIES = ['Delivery', 'Cleaning', 'Cooking / Kitchen', 'Shop helper', 'Tutoring',
+  'Farm work', 'Construction helper', 'Event help', 'Driving', 'Other'];
+
+function PostJobForm({ user, setUser, onPosted }) {
+  const [form, setForm] = useState({
+    title: '', category: CATEGORIES[0], description: '', pay: '', pay_period: 'day',
+    area: '', lat: '', lng: '', headcount: '1',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  async function submit(e) {
+    e.preventDefault();
+    const lat = Number(form.lat); const lng = Number(form.lng);
+    const pay = Math.round(Number(form.pay) * 100);
+    if (form.title.trim().length < 3) return setError('Give the job a title (at least 3 characters).');
+    if (!form.area.trim()) return setError('Enter the area where the work is.');
+    if (!(pay > 0)) return setError('Enter the pay amount in rupees.');
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)
+      || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return setError('Enter valid job coordinates. In Google Maps, long-press the place to copy latitude and longitude. Workers only see approximate distance.');
+    }
+    setBusy(true); setError('');
+    try {
+      setUser(await ensureBothRole(user));
+      await postJob({
+        title: form.title.trim(), category: form.category,
+        description: form.description.trim(), pay_amount_paise: pay,
+        pay_period: form.pay_period, area: form.area.trim(), lat, lng,
+        headcount: Math.max(1, Math.min(100, Number(form.headcount) || 1)),
+      });
+      setForm({ ...form, title: '', description: '', pay: '' });
+      onPosted();
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h3>Post a job</h3>
+      {error && <p role="alert">{error}</p>}
+      <label>Title<input value={form.title} onChange={set('title')} placeholder="Evening shop helper" /></label>
+      <label>Category<select value={form.category} onChange={set('category')}>
+        {CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+      <label>Description<textarea value={form.description} onChange={set('description')}
+        placeholder="What the work is, timings, anything to bring" /></label>
+      <label>Pay (₹)<input type="number" min="1" value={form.pay} onChange={set('pay')} /></label>
+      <label>Per<select value={form.pay_period} onChange={set('pay_period')}>
+        {['hour', 'day', 'shift', 'month'].map((p) => <option key={p}>{p}</option>)}</select></label>
+      <label>Area<input value={form.area} onChange={set('area')} placeholder="Tadipatri" /></label>
+      <label>Latitude<input inputMode="decimal" value={form.lat} onChange={set('lat')} placeholder="14.91" /></label>
+      <label>Longitude<input inputMode="decimal" value={form.lng} onChange={set('lng')} placeholder="78.01" /></label>
+      <label>Workers needed<input type="number" min="1" max="100" value={form.headcount} onChange={set('headcount')} /></label>
+      <button className="cta" disabled={busy}>{busy ? 'Posting…' : 'Post job'}</button>
+    </form>
+  );
+}
+
+function Applicants({ job }) {
+  const apps = useLoad(() => fetchApplicants(job.id), [job.id]);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  async function act(id, status) {
+    setBusy(id); setError('');
+    try { await setApplicationStatus(id, status); apps.reload(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(''); }
+  }
+  return (<div>
+    {error && <p role="alert">{error}</p>}
+    <State state={apps} empty="No applicants yet.">
+      {(list) => list.map((a) => (
+        <div className="applicant" key={a.id}>
+          <span>{a.worker_name || 'Worker'}{a.worker_area ? ` · ${a.worker_area}` : ''}
+            {' '}· <strong>{a.status}</strong></span>
+          {a.status === 'applied' && <>
+            <button disabled={busy === a.id} onClick={() => act(a.id, 'shortlisted')}>Shortlist</button>
+            <button disabled={busy === a.id} onClick={() => act(a.id, 'rejected')}>Reject</button>
+          </>}
+          {a.status === 'shortlisted' && <>
+            <button disabled={busy === a.id} onClick={() => act(a.id, 'hired')}>Hire</button>
+            <button disabled={busy === a.id} onClick={() => act(a.id, 'rejected')}>Reject</button>
+          </>}
+        </div>))}
+    </State>
+  </div>);
+}
+
+function EmployerDashboard({ user, setUser }) {
+  const mine = useLoad(fetchMyJobs);
+  const [openId, setOpenId] = useState(null);
+  const [posted, setPosted] = useState(false);
+  return (<>
+    <h2>Hire workers</h2>
+    {posted && <div className="card" role="status">Job posted. It is now in the public feed.</div>}
+    <PostJobForm user={user} setUser={setUser}
+      onPosted={() => { setPosted(true); mine.reload(); }} />
+    <h2>My posted jobs</h2>
+    <State state={mine} empty="You have not posted a job yet.">
+      {(list) => list.map((j) => (
+        <article className="card" key={j.id}>
+          <h3>{j.title}</h3>
+          <p>{payLabel(j.pay_amount_paise, j.pay_period)} · {j.area} · {j.category}
+            {' '}· {j.status} · {j.applicant_count} applicant{j.applicant_count === 1 ? '' : 's'}</p>
+          <button onClick={() => setOpenId(openId === j.id ? null : j.id)}>
+            {openId === j.id ? 'Hide applicants' : 'Review applicants'}
+          </button>
+          {openId === j.id && <Applicants job={j} />}
+        </article>))}
+    </State>
+  </>);
+}
+
+export default function Dashboard({ user, setUser, initialTab }) {
+  const [tab, setTab] = useState(initialTab === 'post' ? 'employer' : 'worker');
+  return (
+    <section aria-label="Dashboard">
+      <div className="chips" role="tablist" aria-label="Dashboard">
+        <button role="tab" aria-selected={tab === 'worker'} aria-pressed={tab === 'worker'}
+          onClick={() => setTab('worker')}>Find work</button>
+        <button role="tab" aria-selected={tab === 'employer'} aria-pressed={tab === 'employer'}
+          onClick={() => setTab('employer')}>Hire workers</button>
+      </div>
+      {tab === 'worker'
+        ? <WorkerDashboard user={user} setUser={setUser} />
+        : <EmployerDashboard user={user} setUser={setUser} />}
+      <div className="card">
+        <p>Messages, notifications, earnings and payments are not available yet.</p>
+      </div>
+    </section>
+  );
+}
