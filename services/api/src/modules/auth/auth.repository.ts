@@ -88,6 +88,13 @@ export interface AuthRepository {
   }): Promise<RotateRefreshResult>;
   revokeRefreshToken(id: string, replacedById?: string): Promise<void>;
   revokeRefreshFamily(familyId: string): Promise<void>;
+  /**
+   * Delete the account: scrub personal data, close open jobs, withdraw
+   * active applications, revoke sessions and sign-in methods. History
+   * rows stay, anonymised, because other users' records reference
+   * them. Returns false if the account was already deleted.
+   */
+  deleteAccount(userId: string): Promise<boolean>;
 }
 
 interface ChallengeRow {
@@ -348,9 +355,67 @@ export class PgAuthRepository implements AuthRepository {
       `UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now())
        WHERE family_id = $1`, [familyId]);
   }
+
+  async deleteAccount(userId: string): Promise<boolean> {
+    const client = await this.pool.connect();
+    let inTransaction = false;
+    try {
+      await client.query("BEGIN");
+      inTransaction = true;
+      const locked = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+        [userId]
+      );
+      if (!locked.rows[0]) {
+        await client.query("ROLLBACK");
+        inTransaction = false;
+        return false;
+      }
+      await client.query(
+        "UPDATE jobs SET status = 'closed', deleted_at = now(), updated_at = now() WHERE employer_id = $1 AND status = 'open' AND deleted_at IS NULL",
+        [userId]
+      );
+      await client.query(
+        "UPDATE applications SET status = 'withdrawn', updated_at = now() WHERE worker_id = $1 AND status IN ('applied', 'shortlisted', 'offered')",
+        [userId]
+      );
+      await client.query(
+        "UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+        [userId]
+      );
+      await client.query("DELETE FROM webauthn_credentials WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM user_totp WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM totp_recovery_codes WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM worker_profiles WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM employer_profiles WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM availability WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM blocks WHERE blocker_id = $1 OR blocked_id = $1", [userId]);
+      // Scrub the user row and free the phone number: signing up again
+      // with the same number creates a fresh account, never resurrects
+      // this one. Reports are retained as moderation evidence.
+      await client.query(
+        `UPDATE users SET
+           phone_e164 = 'deleted:' || id::text,
+           display_name = NULL, area = NULL, location = NULL,
+           rating_avg = NULL, rating_count = 0,
+           preferred_language = NULL, adult_confirmed_at = NULL,
+           employer_verified_at = NULL,
+           deleted_at = now(), updated_at = now()
+         WHERE id = $1`,
+        [userId]
+      );
+      await client.query("COMMIT");
+      inTransaction = false;
+      return true;
+    } catch (error) {
+      if (inTransaction) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
 }
 
-/** In-memory repository for unit tests; same semantics, no persistence. */
 export class MemoryAuthRepository implements AuthRepository {
   challenges: Array<OtpChallenge & { ipHash: string | null }> = [];
   users = new Map<string, AuthUser & { phoneE164: string }>();
@@ -494,5 +559,14 @@ export class MemoryAuthRepository implements AuthRepository {
     for (const record of this.refreshTokens.values()) {
       if (record.familyId === familyId) record.revokedAt = record.revokedAt ?? new Date();
     }
+  }
+  async deleteAccount(userId: string): Promise<boolean> {
+    const user = this.users.get(userId);
+    if (!user) return false;
+    this.users.delete(userId);
+    for (const token of this.refreshTokens.values()) {
+      if (token.userId === userId) token.revokedAt = token.revokedAt ?? new Date();
+    }
+    return true;
   }
 }

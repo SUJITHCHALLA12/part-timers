@@ -11,6 +11,7 @@ const verifySchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code")
 });
 const refreshSchema = z.object({ refresh_token: z.string().min(20).max(512) });
+const deleteSchema = z.object({ confirm: z.literal("DELETE") }).strict();
 
 export function publicUser(user: AuthUser) {
   // Never return phone numbers in API responses.
@@ -92,6 +93,16 @@ export function authRouter(
       const user = await repository.getUserById(req.auth!.userId);
       if (!user) throw new ApiError(401, "UNAUTHORISED", "Sign in to continue");
       res.json({ user: publicUser(user) });
+    } catch (err) { next(err); }
+  });
+
+  router.delete("/auth/me", requireAuth(jwtSecret), async (req, res, next) => {
+    try {
+      deleteSchema.parse(req.body);
+      if (!repository) throw unavailable();
+      const deleted = await repository.deleteAccount(req.auth!.userId);
+      if (!deleted) throw new ApiError(401, "UNAUTHORISED", "Sign in to continue");
+      res.status(204).send();
     } catch (err) { next(err); }
   });
 
