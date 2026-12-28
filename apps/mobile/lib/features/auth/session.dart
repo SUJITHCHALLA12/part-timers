@@ -39,7 +39,7 @@ class Session extends AsyncNotifier<User?> {
     if (token == null) return null;
     try {
       final res = await _dio.post('/api/v1/auth/refresh', data: {'refresh_token': token});
-      return _save(res.data as Map);
+      return await _save(res.data as Map);
     } on DioException catch (e) {
       if (e.response?.statusCode != 401) return (name: null, role: null);
       await _clear();

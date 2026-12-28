@@ -117,6 +117,12 @@ jobs:
           text, count = re.subn(r'android:label="[^"]*"', 'android:label="Part-Timers"', text, count=1)
           if count == 0:
               raise SystemExit("android:label not found in AndroidManifest.xml")
+          if "android.permission.INTERNET" not in text:
+              text = text.replace(
+                  "<application",
+                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
+                  1,
+              )
           manifest.write_text(text)
 
           gradle = pathlib.Path("android/app/build.gradle.kts")
@@ -186,11 +192,22 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
       - name: Build signed release APK
-        run: flutter build apk --release
+        env:
+          API_V2_URL: ${{ vars.API_V2_URL }}
+        run: |
+          if [ -z "$API_V2_URL" ]; then
+            echo "::warning::API_V2_URL repository variable is not set; this build will show a configuration error instead of reaching the API."
+          fi
+          flutter build apk --release --dart-define=API_V2_URL="$API_V2_URL"
 
       - name: Build signed release AAB
-        run: flutter build appbundle --release
+        env:
+          API_V2_URL: ${{ vars.API_V2_URL }}
+        run: flutter build appbundle --release --dart-define=API_V2_URL="$API_V2_URL"
 
       - name: Verify APK signature and app name
         run: |
