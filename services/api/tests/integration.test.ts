@@ -45,7 +45,7 @@ describeDb("postgres/postgis integration", () => {
       expect([...distances].sort((a, b) => a - b)).toEqual(distances);
       for (const job of jobs) {
         expect(job).not.toHaveProperty("phone_e164");
-        expect(job.distance_m === null || job.distance_m % 100 === 0).toBe(true);
+        expect(job.distance_m === null || job.distance_m % 500 === 0).toBe(true);
       }
     } finally { await pool.end(); }
   });
