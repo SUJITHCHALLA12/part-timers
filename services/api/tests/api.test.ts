@@ -212,6 +212,8 @@ describe("phase 1 api", () => {
     const jwtSecret = "employer-jobs-test-secret-at-least-32-chars";
     const employerJobsRepository = {
       async createJob() { throw new Error("not used"); },
+      async editJob() { throw new Error("not used"); },
+      async repostJob() { throw new Error("not used"); },
       async closeJob(jobId: string, employerId: string) {
         expect(jobId).toBe("00000000-0000-4000-8000-000000000101");
         expect(employerId).toBe("00000000-0000-4000-8000-000000000402");
@@ -255,6 +257,8 @@ describe("phase 1 api", () => {
     const jwtSecret = "close-job-test-secret-at-least-32-characters";
     const employerJobsRepository = {
       async createJob() { throw new Error("not used"); },
+      async editJob() { throw new Error("not used"); },
+      async repostJob() { throw new Error("not used"); },
       async listForEmployer() { return []; },
       async closeJob(jobId: string) {
         return {
