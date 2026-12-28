@@ -1,3 +1,5 @@
+export '../applications/contact.dart' show HiredContact, parseHiredContact;
+
 /// Payload building and validation for posting a job to
 /// POST /api/v1/jobs (employer role required).
 class PostJobInput {
@@ -167,18 +169,22 @@ class JobApplicant {
   String get statusLabel => applicantStatusLabel(status);
 
   // Mirrors the API transition rules; the server still has the final say.
+  // There is no direct hire: the employer offers, the worker accepts.
   bool get canShortlist => status == 'applied';
-  bool get canHire => status == 'applied' || status == 'shortlisted';
-  bool get canReject => status == 'applied' || status == 'shortlisted';
+  bool get canOffer => status == 'shortlisted';
+  bool get canReject =>
+      status == 'applied' || status == 'shortlisted' || status == 'offered';
   bool get canRevealContact => status == 'hired';
 }
 
 String applicantStatusLabel(String status) => switch (status) {
       'applied' => 'Applied',
       'shortlisted' => 'Shortlisted',
+      'offered' => 'Offer sent',
       'hired' => 'Hired',
       'rejected' => 'Rejected',
       'withdrawn' => 'Withdrawn',
+      'declined' => 'Offer declined',
       _ => status,
     };
 
@@ -187,25 +193,4 @@ List<JobApplicant> parseJobApplicants(Object? body) {
   return [
     for (final row in rows) JobApplicant.fromJson(row as Map<String, dynamic>),
   ];
-}
-
-/// Contact details revealed only after hiring, from
-/// GET /api/v1/applications/:applicationId/contact.
-class HiredContact {
-  const HiredContact({required this.phone, required this.area});
-
-  factory HiredContact.fromJson(Map<String, dynamic> json) => HiredContact(
-        phone: json['contact_phone'] as String,
-        area: json['area'] as String,
-      );
-
-  final String phone, area;
-}
-
-HiredContact parseHiredContact(Object? body) {
-  final data = body is Map ? body['data'] : null;
-  if (data is! Map<String, dynamic>) {
-    throw const FormatException('Contact details were not returned.');
-  }
-  return HiredContact.fromJson(data);
 }

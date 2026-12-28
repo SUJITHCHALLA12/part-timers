@@ -35,6 +35,21 @@ class WorkerApplication {
   final DateTime createdAt;
   final DateTime? startsAt;
 
+  String get statusLabel => switch (status) {
+        'applied' => 'Applied',
+        'shortlisted' => 'Shortlisted',
+        'offered' => 'Offer received',
+        'hired' => 'Hired',
+        'rejected' => 'Rejected',
+        'withdrawn' => 'Withdrawn',
+        'declined' => 'Offer declined',
+        _ => status,
+      };
+
+  bool get canWithdraw => status == 'applied' || status == 'shortlisted';
+  bool get canRespondToOffer => status == 'offered';
+  bool get canRevealContact => status == 'hired';
+
   String get pay {
     final rupees = payAmountPaise / 100;
     final amount = payAmountPaise % 100 == 0 ? rupees.toStringAsFixed(0) : rupees.toStringAsFixed(2);
@@ -66,5 +81,14 @@ Future<void> withdrawApplication(WidgetRef ref, String applicationId) async {
   await ref
       .read(sessionProvider.notifier)
       .postAuthed('/api/v1/applications/$applicationId/withdraw');
+  ref.invalidate(applicationsProvider);
+}
+
+/// Accepting an offer is what shares contact details with both sides;
+/// declining ends the application (the worker may apply again later).
+Future<void> respondToOffer(
+    WidgetRef ref, String applicationId, bool accept) async {
+  await ref.read(sessionProvider.notifier).postAuthed(
+      '/api/v1/applications/$applicationId/offer/${accept ? 'accept' : 'decline'}');
   ref.invalidate(applicationsProvider);
 }

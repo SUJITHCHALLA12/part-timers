@@ -6,15 +6,11 @@
       "main": true
     }
   },
-  "installCommand": "npm install && cd services/api && npm install --omit=dev && cd ../../apps/web && npm install --include=dev",
+  "installCommand": "cd services/api && npm install --omit=dev && cd ../../apps/web && npm install --include=dev",
   "buildCommand": "cd apps/web && npm run build",
   "outputDirectory": "apps/web/dist",
   "framework": null,
   "functions": {
-    "api/index.js": {
-      "includeFiles": "services/api/**",
-      "maxDuration": 30
-    },
     "api/v2.ts": {
       "includeFiles": "services/api/src/**",
       "maxDuration": 30
@@ -35,7 +31,11 @@
     },
     {
       "source": "/api/(.*)",
-      "destination": "/api/index.js"
+      "destination": "/api/v2"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/v2"
     },
     {
       "source": "/(.*)",

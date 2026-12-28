@@ -87,7 +87,7 @@ export interface EmployerJobsRepository {
 
 interface Cursor { d: number | null; c: string; id: string }
 
-function encodeCursor(cursor: Cursor): string {
+export function encodeCursor(cursor: Cursor): string {
   return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
 }
 
@@ -95,10 +95,31 @@ export function decodeCursor(raw: string): Cursor {
   try {
     const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Cursor;
     if (typeof parsed.id !== "string" || typeof parsed.c !== "string") throw new Error("bad cursor");
+    // Cursors only ever carry the rounded, snapped distance. Anything
+    // more precise (including cursors minted before snapping) is
+    // rejected so exact distances cannot ride along in pagination.
+    if (parsed.d !== null &&
+        (typeof parsed.d !== "number" || !Number.isFinite(parsed.d) ||
+         parsed.d < 0 || parsed.d % 100 !== 0)) {
+      throw new Error("bad cursor");
+    }
     return parsed;
   } catch {
     throw new ApiError(400, "VALIDATION_ERROR", "Invalid cursor");
   }
+}
+
+/**
+ * Grid size for location snapping, in degrees: 0.003 degrees is about
+ * 300 m. Both the job point and the searcher's point are snapped to
+ * this grid before any distance or radius check, so probing search
+ * from many positions can only ever locate a job to a ~300 m cell.
+ */
+export const LOCATION_SNAP_GRID_DEGREES = 0.003;
+
+/** Snap one coordinate to the match grid (mirrors ST_SnapToGrid). */
+export function snapCoordinate(value: number): number {
+  return Math.round(value / LOCATION_SNAP_GRID_DEGREES) * LOCATION_SNAP_GRID_DEGREES;
 }
 
 /** Round guest-facing distance so exact job location is not revealed. */
@@ -234,10 +255,15 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     let distanceExpr = "NULL::double precision";
     if (hasLocation) {
       params.push(query.lng, query.lat);
-      const point = `ST_SetSRID(ST_MakePoint($${params.length - 1}, $${params.length}), 4326)::geography`;
-      distanceExpr = `ST_Distance(j.location, ${point})`;
+      // Snap both points to the ~300 m grid first; the distance is then
+      // rounded to the nearest 100 m in SQL, so the value used for
+      // ordering, display and the pagination cursor is the same
+      // approximate value and never an exact distance.
+      const searchPoint = `ST_SnapToGrid(ST_SetSRID(ST_MakePoint($${params.length - 1}, $${params.length}), 4326), ${LOCATION_SNAP_GRID_DEGREES})::geography`;
+      const jobPoint = `ST_SnapToGrid(j.location::geometry, ${LOCATION_SNAP_GRID_DEGREES})::geography`;
+      distanceExpr = `GREATEST(100, round(ST_Distance(${jobPoint}, ${searchPoint}) / 100) * 100)`;
       params.push(query.radiusM);
-      where.push(`ST_DWithin(j.location, ${point}, $${params.length})`);
+      where.push(`ST_DWithin(${jobPoint}, ${searchPoint}, $${params.length})`);
     }
     if (query.category) { params.push(query.category); where.push(`j.category = $${params.length}`); }
     if (query.q) { params.push(`%${query.q}%`); where.push(`(j.title ILIKE $${params.length} OR j.description ILIKE $${params.length} OR j.area ILIKE $${params.length} OR j.category ILIKE $${params.length})`); }
@@ -261,7 +287,7 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
                j.area, j.starts_at, j.ends_at, j.status, j.created_at, j.headcount,
                u.display_name AS employer_name,
                (SELECT COUNT(*)::int FROM applications a WHERE a.job_id = j.id
-                 AND a.status IN ('applied', 'shortlisted', 'hired')) AS applicant_count,
+                 AND a.status IN ('applied', 'shortlisted', 'offered', 'hired')) AS applicant_count,
                ${distanceExpr} AS distance_m
         FROM jobs j
         JOIN users u ON u.id = j.employer_id
@@ -295,9 +321,10 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       const last = page[page.length - 1];
       const lastRow = rows[page.length - 1];
       nextCursor = encodeCursor({
-        // Keep the exact SQL sort key in the opaque cursor. The public
-        // distance is rounded for privacy and cannot safely paginate rows.
-        d: lastRow.distance_m === null ? null : Number(lastRow.distance_m),
+        // The SQL sort key is already the snapped, rounded distance;
+        // approximateDistance is applied again so the cursor can never
+        // carry a more precise value than the public distance_m.
+        d: approximateDistance(lastRow.distance_m === null ? null : Number(lastRow.distance_m)),
         c: new Date(last.created_at as string).toISOString(),
         id: String(last.id)
       });
@@ -310,7 +337,7 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
               j.area, j.starts_at, j.ends_at, j.status, j.created_at, j.headcount,
               u.display_name AS employer_name,
               (SELECT COUNT(*)::int FROM applications a WHERE a.job_id = j.id
-                AND a.status IN ('applied', 'shortlisted', 'hired')) AS applicant_count
+                AND a.status IN ('applied', 'shortlisted', 'offered', 'hired')) AS applicant_count
        FROM jobs j JOIN users u ON u.id = j.employer_id
        WHERE j.id = $1 AND j.status = 'open' AND j.deleted_at IS NULL`, [id]);
     return result.rows[0] ? toGuestJob(result.rows[0] as Record<string, unknown>) : null;

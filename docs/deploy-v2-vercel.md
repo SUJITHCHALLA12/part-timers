@@ -5,8 +5,8 @@ function in the same project as the website. Routing after this change:
 
 - `/api/v1/*` → `api/v2.ts` → v2 Express app (guest jobs, WhatsApp OTP
   auth, profile, applications, employer jobs, location check)
-- other `/api/*` → `api/index.js` → legacy JavaScript/SQLite API,
-  unchanged (website OTP and public jobs keep working)
+- other `/api/*` → `api/v2.ts` → 404. The legacy JavaScript/SQLite API
+  has been deleted; it returned phone numbers and must not come back.
 
 Production deploys come from `main` only (`git.deploymentEnabled` in
 `vercel.json`); branch previews stay off.
@@ -162,6 +162,6 @@ If health reports `database: "fallback"`:
 - Free-tier hosted databases may pause when idle; a paused primary
   looks like an outage and triggers fallback. Check provider pause
   behaviour before launch.
-- The legacy API and its ephemeral SQLite database are untouched by
-  this deployment; retiring them is a separate step after the website
-  moves to v2 routes.
+- The legacy API and its ephemeral SQLite database have been deleted.
+  Before merging that change, run migration `0006_offer_flow.sql`
+  against every database the API can reach.

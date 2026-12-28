@@ -1,28 +1,20 @@
-# Part-Timers – part-time work board (phone-OTP login)
+# Part-Timers API
 
-Node.js + SQLite + WhatsApp Cloud API OTP. Workers and recruiters log in with a phone number; anyone can post work or apply.
-Poster phone numbers are shown only to workers who applied; applicant phones only to the poster (enforced on the server).
+TypeScript + Express + PostgreSQL/PostGIS, with WhatsApp OTP sign-in.
+This is the only API: the legacy JavaScript/SQLite API has been deleted
+(it returned phone numbers), and non-v1 `/api/*` paths return 404.
 
-## Run locally (DEV mode, no WhatsApp cost)
-    npm install
-    cp .env.example .env     # leave WhatsApp fields empty
-    npm start                # open http://localhost:3000
-The OTP is printed in the terminal and shown on screen in development only.
+Hiring is two-sided: applied -> shortlisted -> offered -> hired, where
+only the worker accepting an offer reaches `hired`. Contact details
+(`GET /api/v1/applications/:id/contact`) are returned only after
+acceptance, to the two parties, and every reveal is logged in
+`application_events`. Unverified employers
+(`users.employer_verified_at IS NULL`) can send at most 5 offers per
+rolling 24 hours. Guest job search snaps both the job and searcher
+points to a ~300 m grid and rounds distances to 100 m, including in
+pagination cursors.
 
-## Turn on real WhatsApp OTP
-See "WhatsApp OTP setup" in the root README. In short: create a Meta app with the WhatsApp product, approve an Authentication template named `part_timers_otp` with a copy-code button, create a permanent system-user token, then set `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (and optionally `WHATSAPP_API_VERSION`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_OTP_TEMPLATE_LANG`) plus a long random `JWT_SECRET` in `.env`. Set `NODE_ENV=production` and restart; OTPs then arrive on WhatsApp and are no longer shown on screen. If WhatsApp is not configured, production OTP requests fail instead of falling back to the console.
-
-India note: WhatsApp authentication messages are charged per message in India, and a payment method is required beyond test recipients.
-
-## Deploy
-Any Node host works (Render, Railway, Fly.io, a VPS). Use a persistent disk for `part-timers.db`
-(or set DB_FILE), set the env vars, run `npm start`, and serve over HTTPS.
-
-## Phase 1 v2 API (TypeScript + PostgreSQL/PostGIS)
-
-The legacy MVP above (`server.js`, SQLite) keeps running unchanged. The v2
-API lives in `src/` and is not wired to production traffic yet; cutover is a
-separate PR after parity checks (see `docs/implementation/phase-1-backend.md`).
+## Run locally
 
 Local setup:
 
@@ -39,7 +31,7 @@ optional `lat`, `lng`, `radius_m`, `category`, `q`, `limit`, `cursor`), and
 Phase 2 auth: `POST /api/v1/auth/otp/request`, `POST /api/v1/auth/otp/verify`,
 `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`.
 Guest responses never include phone numbers or exact locations; distance is
-approximate. Worker applications are available at `POST /api/v1/jobs/:jobId/applications`, `GET /api/v1/applications/me`, and `POST /api/v1/applications/:applicationId/withdraw`. Employers can create a job with `POST /api/v1/jobs`; shortlist/reject/hire and job editing remain Phase 3 work.
+approximate. Worker applications are available at `POST /api/v1/jobs/:jobId/applications`, `GET /api/v1/applications/me`, and `POST /api/v1/applications/:applicationId/withdraw`. Employers can create a job with `POST /api/v1/jobs` and shortlist/offer/reject via `PATCH /api/v1/applications/:id/status`; workers answer with `POST /api/v1/applications/:id/offer/accept|decline`.
 
 Phase 2 auth notes: WhatsApp OTP only (template `part_timers_otp`, env
 `WHATSAPP_*` above). Codes are 6 digits, HMAC-hashed at rest, 5-minute expiry,
@@ -49,8 +41,6 @@ per IP (20/hour). Sessions are a 15-minute JWT access token plus a rotating
 Production requires `DATABASE_URL` and `JWT_SECRET` (min 32 chars) and fails
 closed without WhatsApp config — no console fallback. In development without
 WhatsApp config the code is printed to the server console (masked phone).
-The legacy web client still uses the old `/api/otp/*` endpoints until the v2
-cutover PR; repointing it is a documented follow-up, not done here.
 
 Checks: `npm run lint`, `npm run typecheck`, `npm test` (integration tests
 run only when `TEST_DATABASE_URL` points at a real PostgreSQL/PostGIS).
