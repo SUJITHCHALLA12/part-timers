@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../applications/contact.dart';
 import '../auth/session.dart';
 import '../stub/stub_data.dart' show StateBlock;
 import 'data.dart';
@@ -177,7 +178,7 @@ class EmployerDashboard extends ConsumerWidget {
             const SizedBox(height: 8),
             const Text(
               'Workers see only your area and approximate distance. '
-              'Phone numbers and exact address are shared only after you hire someone.',
+              'Phone numbers and exact address are shared only after the worker accepts your offer.',
             ),
           ],
         ),
@@ -538,7 +539,7 @@ class MyPostsScreen extends ConsumerWidget {
 /// Screen 12 — applicants. Without a job id this is a picker over the
 /// employer's own jobs; with one it lists that job's applicants from
 /// GET /api/v1/jobs/:jobId/applications. Name and area only: no phone
-/// or exact address before hire, and no distance/rating (the API does
+/// or exact address before an accepted offer, and no distance/rating (the API does
 /// not provide them yet).
 class ApplicantsScreen extends ConsumerStatefulWidget {
   const ApplicantsScreen({super.key, this.jobId, this.jobTitle});
@@ -579,31 +580,8 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
   Future<void> _revealContact(JobApplicant applicant) async {
     setState(() => _busy.add(applicant.id));
     try {
-      final response = await ref
-          .read(sessionProvider.notifier)
-          .getAuthed<Map<String, dynamic>>(
-              '/api/v1/applications/${applicant.id}/contact');
-      final contact = parseHiredContact(response.data);
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(applicant.displayName),
-          content: Text('Phone: ${contact.phone}\nArea: ${contact.area}'),
-          actions: [
-            FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Done')),
-          ],
-        ),
-      );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(error is FormatException
-                ? error.message
-                : errorText(error))));
-      }
+      await showApplicationContact(context, ref,
+          applicationId: applicant.id, title: applicant.displayName);
     } finally {
       if (mounted) setState(() => _busy.remove(applicant.id));
     }
@@ -723,7 +701,7 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
                   for (final applicant in list) _applicantCard(applicant),
                   const SizedBox(height: 8),
                   const Text(
-                      'Contact details are shared only after you hire someone.'),
+                      'Contact details are shared only after the worker accepts your offer.'),
                 ],
               ),
       ),
@@ -757,16 +735,20 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
                   if (applicant.canShortlist)
                     const PopupMenuItem(
                         value: 'shortlisted', child: Text('Shortlist')),
-                  if (applicant.canHire)
-                    const PopupMenuItem(value: 'hired', child: Text('Hire')),
-                  if (applicant.canReject)
+                  if (applicant.canOffer)
                     const PopupMenuItem(
-                        value: 'rejected', child: Text('Reject')),
+                        value: 'offered', child: Text('Send offer')),
+                  if (applicant.canReject)
+                    PopupMenuItem(
+                        value: 'rejected',
+                        child: Text(applicant.status == 'offered'
+                            ? 'Withdraw offer'
+                            : 'Reject')),
                   if (applicant.canRevealContact)
                     const PopupMenuItem(
                         value: 'contact', child: Text('Show contact')),
                   if (!applicant.canShortlist &&
-                      !applicant.canHire &&
+                      !applicant.canOffer &&
                       !applicant.canReject &&
                       !applicant.canRevealContact)
                     const PopupMenuItem(

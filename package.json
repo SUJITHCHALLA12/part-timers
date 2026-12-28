@@ -2,25 +2,18 @@
   "name": "part-timers",
   "version": "1.0.0",
   "private": true,
-  "description": "Part-Timers monorepo root: Vercel serverless /api dependencies",
+  "description": "Part-Timers monorepo root",
   "scripts": {
     "install:api": "npm --prefix services/api install",
     "install:web": "npm --prefix apps/web install",
-    "dev:api": "npm --prefix services/api start",
-    "dev:api:v2": "npm --prefix services/api run dev:v2",
     "dev:web": "npm --prefix apps/web run dev",
     "build:web": "npm --prefix apps/web run build",
     "lint:api": "npm --prefix services/api run lint",
     "typecheck:api": "npm --prefix services/api run typecheck",
-    "test:api": "npm --prefix services/api test"
+    "test:api": "npm --prefix services/api test",
+    "dev:api": "npm --prefix services/api run dev:v2"
   },
   "engines": {
     "node": "22.x"
-  },
-  "dependencies": {
-    "better-sqlite3": "^11.10.0",
-    "cors": "^2.8.5",
-    "express": "^4.19.2",
-    "jsonwebtoken": "^9.0.2"
   }
 }

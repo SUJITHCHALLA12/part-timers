@@ -91,18 +91,24 @@ void main() {
           status: status,
           createdAt: DateTime.utc(2026, 12, 28),
         );
+    // No direct hire: shortlist first, then offer; the worker accepts.
     expect(withStatus('applied').canShortlist, isTrue);
-    expect(withStatus('applied').canHire, isTrue);
+    expect(withStatus('applied').canOffer, isFalse);
     expect(withStatus('applied').canReject, isTrue);
     expect(withStatus('shortlisted').canShortlist, isFalse);
-    expect(withStatus('shortlisted').canHire, isTrue);
+    expect(withStatus('shortlisted').canOffer, isTrue);
     expect(withStatus('shortlisted').canReject, isTrue);
-    for (final status in ['hired', 'rejected', 'withdrawn']) {
+    expect(withStatus('offered').canOffer, isFalse);
+    expect(withStatus('offered').canReject, isTrue);
+    expect(withStatus('offered').canRevealContact, isFalse);
+    for (final status in ['hired', 'rejected', 'withdrawn', 'declined']) {
       expect(withStatus(status).canShortlist, isFalse, reason: status);
-      expect(withStatus(status).canHire, isFalse, reason: status);
+      expect(withStatus(status).canOffer, isFalse, reason: status);
       expect(withStatus(status).canReject, isFalse, reason: status);
     }
     expect(applicantStatusLabel('shortlisted'), 'Shortlisted');
+    expect(applicantStatusLabel('offered'), 'Offer sent');
+    expect(applicantStatusLabel('declined'), 'Offer declined');
     expect(jobStatusLabel('filled'), 'Filled');
   });
 
@@ -112,6 +118,9 @@ void main() {
     });
     expect(contact.phone, 'phone-value');
     expect(contact.area, 'Tadipatri');
+    const dialable = HiredContact(phone: '+91 98123 45678', area: 'Tadipatri');
+    expect(dialable.callUri.toString(), 'tel:+919812345678');
+    expect(dialable.whatsAppUri.toString(), 'https://wa.me/919812345678');
     expect(() => parseHiredContact({'data': null}), throwsFormatException);
   });
 }

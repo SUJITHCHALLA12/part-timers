@@ -9,12 +9,11 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.6
-  http: ^1.2.0
   flutter_riverpod: ^2.5.1 # pinned choice: state
   dio: ^5.4.0 # pinned choice: HTTP
   go_router: ^14.0.0 # pinned choice: routing
   flutter_secure_storage: ^9.2.2   # keeps the login token encrypted
-  connectivity_plus: ^6.0.0        # detects offline and reconnection
+  url_launcher: ^6.3.0  # tel:/WhatsApp links for hired contacts
 dev_dependencies:
   flutter_test:
     sdk: flutter

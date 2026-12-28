@@ -66,8 +66,9 @@ export const CategoryFilter = ({ categories, value, onChange }) => (
 
 const fmtDate = (iso) => (iso
   ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : null);
+// Distances are snapped/rounded by the API; show them as approximate.
 const fmtDistance = (m) => (m == null ? null
-  : m < 1000 ? `${m} m away` : `${(m / 1000).toFixed(1)} km away`);
+  : m < 1000 ? `~${m} m away` : `~${(m / 1000).toFixed(1)} km away`);
 
 export const JobCard = ({ job, onApply }) => (
   <article className="card job">

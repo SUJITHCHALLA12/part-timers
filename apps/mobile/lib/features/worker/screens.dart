@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../applications/contact.dart';
 import '../auth/session.dart';
 import '../jobs/data.dart';
 import 'profile.dart';
@@ -212,47 +213,111 @@ class ApplicationsScreen extends ConsumerWidget {
                 children: [
                   for (final application in apps)
                     Card(
-                      child: ListTile(
-                        title: Text(application.title),
-                        subtitle: Text(
-                          '${application.pay}\n${application.area}',
-                        ),
-                        isThreeLine: true,
-                        trailing: application.status == 'applied'
-                            ? PopupMenuButton<String>(
-                                tooltip: 'Application actions',
-                                onSelected: (action) async {
-                                  if (action != 'withdraw') return;
-                                  try {
-                                    await withdrawApplication(ref, application.id);
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Application withdrawn.')),
-                                      );
-                                    }
-                                  } catch (error) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text(errorText(error))),
-                                      );
-                                    }
-                                  }
-                                },
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem(
-                                    value: 'withdraw',
-                                    child: Text('Withdraw application'),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(application.title,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium),
+                                ),
+                                Chip(label: Text(application.statusLabel)),
+                              ],
+                            ),
+                            Text(
+                                '${application.pay}\n${application.area}'),
+                            if (application.canRespondToOffer) ...[
+                              const SizedBox(height: 8),
+                              const Text(
+                                  'The employer has offered you this job. '
+                                  'Accepting shares contact details with '
+                                  'both of you.'),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  FilledButton(
+                                    onPressed: () => _respond(
+                                        context, ref, application, true),
+                                    child: const Text('Accept offer'),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  OutlinedButton(
+                                    onPressed: () => _respond(
+                                        context, ref, application, false),
+                                    child: const Text('Decline'),
                                   ),
                                 ],
-                                child: Chip(label: Text(application.status)),
-                              )
-                            : Chip(label: Text(application.status)),
+                              ),
+                            ],
+                            if (application.canRevealContact) ...[
+                              const SizedBox(height: 8),
+                              FilledButton.icon(
+                                onPressed: () => showApplicationContact(
+                                  context,
+                                  ref,
+                                  applicationId: application.id,
+                                  title: 'Employer contact',
+                                ),
+                                icon: const Icon(Icons.call_outlined),
+                                label: const Text('Call / WhatsApp employer'),
+                              ),
+                            ],
+                            if (application.canWithdraw)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () =>
+                                      _withdraw(context, ref, application),
+                                  child: const Text('Withdraw application'),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                 ],
               ),
       ),
     );
+  }
+}
+
+Future<void> _respond(BuildContext context, WidgetRef ref,
+    WorkerApplication application, bool accept) async {
+  try {
+    await respondToOffer(ref, application.id, accept);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(accept
+              ? 'Offer accepted. You can now contact the employer.'
+              : 'Offer declined.')));
+    }
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(error))));
+    }
+  }
+}
+
+Future<void> _withdraw(BuildContext context, WidgetRef ref,
+    WorkerApplication application) async {
+  try {
+    await withdrawApplication(ref, application.id);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Application withdrawn.')));
+    }
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(error))));
+    }
   }
 }
 

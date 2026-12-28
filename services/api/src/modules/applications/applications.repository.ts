@@ -1,7 +1,40 @@
+import type { PoolClient } from "pg";
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 
-export type ApplicationStatus = "applied" | "shortlisted" | "hired" | "rejected" | "withdrawn";
+export type ApplicationStatus =
+  | "applied" | "shortlisted" | "offered" | "hired"
+  | "rejected" | "withdrawn" | "declined";
+
+/**
+ * Daily offer cap for employers who are not verified yet
+ * (users.employer_verified_at IS NULL). An offer is the step that can
+ * lead to a phone reveal, so unverified accounts get a small rolling
+ * 24-hour budget: enough for a real local hiring day, too small for
+ * harvesting worker numbers at scale. Verified employers are uncapped.
+ */
+export const UNVERIFIED_EMPLOYER_DAILY_OFFER_CAP = 5;
+
+/**
+ * Employer-driven transitions. Hiring is deliberately absent: an
+ * employer can only offer; 'hired' is reached when the worker accepts.
+ */
+export function canEmployerTransition(
+  from: ApplicationStatus,
+  to: EmployerApplicationAction
+): boolean {
+  switch (to) {
+    case "shortlisted": return from === "applied";
+    case "offered": return from === "shortlisted";
+    case "rejected":
+      return from === "applied" || from === "shortlisted" || from === "offered";
+  }
+}
+
+/** Worker responses to an offer; only an outstanding offer can be answered. */
+export function canWorkerRespondToOffer(from: ApplicationStatus): boolean {
+  return from === "offered";
+}
 
 export interface ApplicationResult {
   id: string;
@@ -34,7 +67,7 @@ export interface ContactDetails {
   lng: number;
 }
 
-export type EmployerApplicationAction = "shortlisted" | "rejected" | "hired";
+export type EmployerApplicationAction = "shortlisted" | "offered" | "rejected";
 
 export interface ApplicationsRepository {
   listForWorker(workerId: string): Promise<WorkerApplicationResult[]>;
@@ -43,6 +76,11 @@ export interface ApplicationsRepository {
     applicationId: string,
     employerId: string,
     status: EmployerApplicationAction
+  ): Promise<ApplicationResult>;
+  respondToOffer(
+    applicationId: string,
+    workerId: string,
+    accept: boolean
   ): Promise<ApplicationResult>;
   getHiredContact(applicationId: string, userId: string): Promise<ContactDetails>;
   apply(jobId: string, workerId: string): Promise<ApplicationResult>;
@@ -163,21 +201,17 @@ export class PgApplicationsRepository implements ApplicationsRepository {
         throw new ApiError(403, "APPLICATION_NOT_OWNED", "You can only manage applicants for your own jobs");
       }
 
-      if (status === "hired" && current.job_status === "filled") {
+      if (status === "offered" && current.job_status === "filled") {
         throw new ApiError(409, "JOB_FULL", "This job has reached its hiring limit");
       }
 
-      const allowed = status === "shortlisted"
-        ? current.application_status === "applied" && current.job_status === "open"
-        : status === "rejected"
-          ? current.application_status === "applied" || current.application_status === "shortlisted"
-          : (current.application_status === "applied" || current.application_status === "shortlisted") &&
-            current.job_status === "open";
+      const allowed = canEmployerTransition(current.application_status, status) &&
+        (status === "rejected" || current.job_status === "open");
       if (!allowed) {
         throw new ApiError(409, "INVALID_APPLICATION_TRANSITION", "This application cannot move to that status");
       }
 
-      if (status === "hired") {
+      if (status === "offered") {
         const hired = await client.query(
           "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
           [current.job_id]
@@ -185,15 +219,121 @@ export class PgApplicationsRepository implements ApplicationsRepository {
         if (Number(hired.rows[0].count) >= Number(current.headcount)) {
           throw new ApiError(409, "JOB_FULL", "This job has reached its hiring limit");
         }
+        await this.enforceOfferCap(client, employerId);
       }
 
       const changed = await client.query(
-        `UPDATE applications SET status = $2, updated_at = now()
+        `UPDATE applications
+         SET status = $2, updated_at = now(),
+             offered_at = CASE WHEN $2 = 'offered' THEN now() ELSE offered_at END,
+             offer_responded_at = CASE WHEN $2 = 'offered' THEN NULL ELSE offer_responded_at END
          WHERE id = $1
          RETURNING id, job_id, status, created_at`,
         [applicationId, status]
       );
-      if (status === "hired") {
+      if (status === "offered") {
+        await client.query(
+          `INSERT INTO application_events (application_id, actor_id, event)
+           VALUES ($1, $2, 'offered')`,
+          [applicationId, employerId]
+        );
+      }
+
+      await client.query("COMMIT");
+      inTransaction = false;
+      return toApplication(changed.rows[0] as ApplicationRow);
+    } catch (error) {
+      if (inTransaction) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async enforceOfferCap(client: PoolClient, employerId: string): Promise<void> {
+    // Lock the employer row so parallel offers cannot race past the cap.
+    const employer = await client.query(
+      "SELECT employer_verified_at FROM users WHERE id = $1 FOR UPDATE",
+      [employerId]
+    );
+    if (employer.rows[0]?.employer_verified_at) return;
+    const offers = await client.query(
+      `SELECT count(*)::integer AS count FROM application_events
+       WHERE actor_id = $1 AND event = 'offered'
+         AND created_at >= now() - interval '24 hours'`,
+      [employerId]
+    );
+    if (Number(offers.rows[0].count) >= UNVERIFIED_EMPLOYER_DAILY_OFFER_CAP) {
+      throw new ApiError(
+        429,
+        "OFFER_LIMIT_REACHED",
+        "You have reached today's offer limit. Verify your employer account or try again tomorrow."
+      );
+    }
+  }
+
+  async respondToOffer(
+    applicationId: string,
+    workerId: string,
+    accept: boolean
+  ): Promise<ApplicationResult> {
+    const client = await this.pool.connect();
+    let inTransaction = false;
+    try {
+      await client.query("BEGIN");
+      inTransaction = true;
+      const selected = await client.query(
+        `SELECT a.job_id, a.worker_id, a.status AS application_status,
+                j.status AS job_status, j.headcount
+         FROM applications a
+         JOIN jobs j ON j.id = a.job_id
+         WHERE a.id = $1 AND j.deleted_at IS NULL
+         FOR UPDATE OF j, a`,
+        [applicationId]
+      );
+      const current = selected.rows[0] as {
+        job_id: string;
+        worker_id: string;
+        application_status: ApplicationStatus;
+        job_status: string;
+        headcount: number;
+      } | undefined;
+      if (!current) throw new ApiError(404, "APPLICATION_NOT_FOUND", "Application not found");
+      if (String(current.worker_id) !== workerId) {
+        throw new ApiError(403, "APPLICATION_NOT_OWNED", "This offer is not yours to answer");
+      }
+      if (!canWorkerRespondToOffer(current.application_status)) {
+        throw new ApiError(409, "INVALID_APPLICATION_TRANSITION", "There is no outstanding offer on this application");
+      }
+
+      let next: ApplicationStatus = "declined";
+      if (accept) {
+        if (current.job_status !== "open") {
+          throw new ApiError(409, "JOB_FULL", "This job has reached its hiring limit");
+        }
+        const hired = await client.query(
+          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
+          [current.job_id]
+        );
+        if (Number(hired.rows[0].count) >= Number(current.headcount)) {
+          throw new ApiError(409, "JOB_FULL", "This job has reached its hiring limit");
+        }
+        next = "hired";
+      }
+
+      const changed = await client.query(
+        `UPDATE applications
+         SET status = $2, updated_at = now(), offer_responded_at = now()
+         WHERE id = $1
+         RETURNING id, job_id, status, created_at`,
+        [applicationId, next]
+      );
+      await client.query(
+        `INSERT INTO application_events (application_id, actor_id, event)
+         VALUES ($1, $2, $3)`,
+        [applicationId, workerId, accept ? "offer_accepted" : "offer_declined"]
+      );
+      if (next === "hired") {
         const hired = await client.query(
           "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
           [current.job_id]
@@ -246,8 +386,17 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       throw new ApiError(403, "CONTACT_FORBIDDEN", "You are not part of this hire");
     }
     if (row.status !== "hired") {
-      throw new ApiError(409, "CONTACT_NOT_AVAILABLE", "Contact details are available after hiring");
+      // No phone before the worker accepts an offer ('hired' is only
+      // reached through acceptance, apart from pre-offer-flow hires).
+      throw new ApiError(409, "CONTACT_NOT_AVAILABLE", "Contact details are shared after the worker accepts the offer");
     }
+    // Log every reveal (who/when, never the number) before returning it;
+    // if the log write fails the reveal fails closed.
+    await this.pool.query(
+      `INSERT INTO application_events (application_id, actor_id, event)
+       VALUES ($1, $2, 'contact_revealed')`,
+      [applicationId, userId]
+    );
     return {
       contact_phone: row.worker_id === userId ? row.employer_phone : row.worker_phone,
       area: row.area,
@@ -282,7 +431,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
         `INSERT INTO applications (job_id, worker_id, status)
          VALUES ($1, $2, 'applied')
          ON CONFLICT (job_id, worker_id)
-           WHERE status IN ('applied', 'shortlisted', 'hired')
+           WHERE status IN ('applied', 'shortlisted', 'offered', 'hired')
          DO NOTHING
          RETURNING id, job_id, status, created_at`,
         [jobId, workerId]
@@ -308,7 +457,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
     const changed = await this.pool.query(
       `UPDATE applications
        SET status = 'withdrawn', updated_at = now()
-       WHERE id = $1 AND worker_id = $2 AND status = 'applied'
+       WHERE id = $1 AND worker_id = $2 AND status IN ('applied', 'shortlisted')
        RETURNING id, job_id, status, created_at`,
       [applicationId, workerId]
     );

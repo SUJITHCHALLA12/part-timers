@@ -50,7 +50,7 @@ describeDb("postgres/postgis integration", () => {
     } finally { await pool.end(); }
   });
 
-  it("nearby pagination uses exact distance keys without duplicating jobs", async () => {
+  it("nearby pagination uses snapped rounded distance keys without duplicating jobs", async () => {
     const pool = new Pool({ connectionString: url });
     const employerId = "00000000-0000-4000-8000-000000000001";
     const ids = [randomUUID(), randomUUID(), randomUUID()];
@@ -73,6 +73,9 @@ describeDb("postgres/postgis integration", () => {
       const second = await repo.listGuestJobs({ ...query, cursor: first.nextCursor ?? undefined });
       const third = await repo.listGuestJobs({ ...query, cursor: second.nextCursor ?? undefined });
       const pageIds = [...first.jobs, ...second.jobs, ...third.jobs].map((job) => job.id);
+      // The cursor must not carry an exact distance.
+      const cursor = JSON.parse(Buffer.from(first.nextCursor ?? "", "base64url").toString("utf8"));
+      expect(cursor.d % 100).toBe(0);
 
       expect(first.jobs).toHaveLength(1);
       expect(second.jobs).toHaveLength(1);
@@ -390,5 +393,89 @@ describeDb("postgres/postgis integration", () => {
     }
   });
 
+  it("offer/accept flow: no phone before acceptance, both sides after", async () => {
+    const pool = new Pool({ connectionString: url });
+    const workerId = randomUUID();
+    const employerId = randomUUID();
+    const jobId = randomUUID();
+    const workerPhone = `+919${randomUUID().replace(/\D/g, "").slice(0, 9)}`;
+    const employerPhone = `+919${randomUUID().replace(/\D/g, "").slice(0, 9)}`;
+    const jwtSecret = "offer-flow-integration-secret-at-least-32";
+    const workerToken = signAccessToken(
+      { id: workerId, role: "worker", displayName: null, area: null }, jwtSecret);
+    const employerToken = signAccessToken(
+      { id: employerId, role: "employer", displayName: null, area: null }, jwtSecret);
+    try {
+      await pool.query(
+        "INSERT INTO users (id, phone_e164, role) VALUES ($1, $2, 'worker'), ($3, $4, 'employer')",
+        [workerId, workerPhone, employerId, employerPhone]
+      );
+      await pool.query(
+        `INSERT INTO jobs (id, employer_id, title, category, description, pay_amount_paise,
+                           pay_period, area, location, status, headcount)
+         VALUES ($1, $2, 'Offer fixture', 'test', 'offer fixture', 15000, 'hour', 'Tadipatri',
+                 ST_SetSRID(ST_MakePoint(78.013, 14.91), 4326)::geography, 'open', 1)`,
+        [jobId, employerId]
+      );
+      const app = createApp(
+        { nodeEnv: "test", port: 3000, corsOrigins: [], databaseUrl: url, jwtSecret },
+        undefined,
+        { applicationsRepository: new PgApplicationsRepository(pool) }
+      );
+      const applied = await request(app).post(`/api/v1/jobs/${jobId}/applications`)
+        .set("Authorization", `Bearer ${workerToken}`);
+      expect(applied.status).toBe(201);
+      const applicationId = applied.body.data.id;
+      const setStatus = (status: string) => request(app)
+        .patch(`/api/v1/applications/${applicationId}/status`)
+        .set("Authorization", `Bearer ${employerToken}`).send({ status });
+      const contact = (token: string) => request(app)
+        .get(`/api/v1/applications/${applicationId}/contact`)
+        .set("Authorization", `Bearer ${token}`);
 
+      // No direct hire, no offer before shortlisting, no phone yet.
+      expect((await setStatus("hired")).status).toBe(400);
+      expect((await setStatus("offered")).status).toBe(409);
+      expect((await contact(workerToken)).status).toBe(409);
+      expect((await contact(employerToken)).status).toBe(409);
+
+      expect((await setStatus("shortlisted")).body.data.status).toBe("shortlisted");
+      expect((await setStatus("offered")).body.data.status).toBe("offered");
+      // Offered is not accepted: still no phone for either side.
+      const offeredContact = await contact(workerToken);
+      expect(offeredContact.status).toBe(409);
+      expect(JSON.stringify(offeredContact.body)).not.toContain(employerPhone);
+      expect((await contact(employerToken)).status).toBe(409);
+
+      const accepted = await request(app)
+        .post(`/api/v1/applications/${applicationId}/offer/accept`)
+        .set("Authorization", `Bearer ${workerToken}`);
+      expect(accepted.status).toBe(200);
+      expect(accepted.body.data.status).toBe("hired");
+
+      const workerContact = await contact(workerToken);
+      expect(workerContact.status).toBe(200);
+      expect(workerContact.body.data.contact_phone).toBe(employerPhone);
+      const employerContact = await contact(employerToken);
+      expect(employerContact.status).toBe(200);
+      expect(employerContact.body.data.contact_phone).toBe(workerPhone);
+
+      const events = await pool.query(
+        "SELECT event, actor_id FROM application_events WHERE application_id = $1 ORDER BY created_at, id",
+        [applicationId]
+      );
+      expect(events.rows.map((r: { event: string }) => r.event)).toEqual([
+        "offered", "offer_accepted", "contact_revealed", "contact_revealed"
+      ]);
+    } finally {
+      await pool.query(
+        "DELETE FROM application_events WHERE application_id IN (SELECT id FROM applications WHERE job_id = $1)",
+        [jobId]
+      );
+      await pool.query("DELETE FROM applications WHERE job_id = $1", [jobId]);
+      await pool.query("DELETE FROM jobs WHERE id = $1", [jobId]);
+      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [[workerId, employerId]]);
+      await pool.end();
+    }
+  });
 });

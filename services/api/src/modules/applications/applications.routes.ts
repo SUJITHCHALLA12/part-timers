@@ -7,7 +7,7 @@ import type { ApplicationsRepository } from "./applications.repository";
 const jobParams = z.object({ jobId: z.string().uuid() });
 const applicationParams = z.object({ applicationId: z.string().uuid() });
 const employerActionSchema = z.object({
-  status: z.enum(["shortlisted", "rejected", "hired"])
+  status: z.enum(["shortlisted", "offered", "rejected"])
 }).strict();
 
 export function applicationsRouter(
@@ -48,6 +48,27 @@ export function applicationsRouter(
       next(error);
     }
   });
+
+  // The worker answers an offer; accepting is the only path to 'hired'
+  // and therefore the only path to contact details being revealed.
+  for (const [path, accept] of [["accept", true], ["decline", false]] as const) {
+    router.post(`/applications/:applicationId/offer/${path}`, ...workerOnly, async (req, res, next) => {
+      try {
+        const { applicationId } = applicationParams.parse(req.params);
+        if (!repository) {
+          throw new ApiError(503, "APPLICATIONS_UNAVAILABLE", "Applications are temporarily unavailable");
+        }
+        const application = await repository.respondToOffer(
+          applicationId,
+          req.auth!.userId,
+          accept
+        );
+        res.json({ data: application });
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
 
   router.get("/applications/:applicationId/contact", requireAuth(jwtSecret), async (req, res, next) => {
     try {
