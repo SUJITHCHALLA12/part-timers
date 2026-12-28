@@ -24,6 +24,9 @@ export interface JobsMeta {
   employers: number;
   areas: Array<{ area: string; count: number }>;
   categories: Array<{ category: string; count: number }>;
+  area_categories: Array<{ area: string; category: string; count: number }>;
+  // Real day/shift pay only; null when no such listings exist.
+  pay: { median_day_paise: number; min_day_paise: number; max_day_paise: number; sample: number } | null;
 }
 
 export interface GuestJobsQuery {
@@ -38,6 +41,7 @@ export interface GuestJobsQuery {
 
 export interface JobsRepository {
   listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }>;
+  getGuestJob(id: string): Promise<GuestJob | null>;
   jobsMeta(): Promise<JobsMeta>;
 }
 
@@ -118,6 +122,22 @@ function toEmployerJob(row: Record<string, unknown>): EmployerJob {
     status: String(row.status),
     created_at: new Date(row.created_at as string).toISOString(),
     applicant_count: Number(row.applicant_count)
+  };
+}
+
+
+function toGuestJob(row: Record<string, unknown>): GuestJob {
+  return {
+    id: String(row.id), title: String(row.title), category: String(row.category),
+    description: String(row.description), pay_amount_paise: Number(row.pay_amount_paise),
+    pay_period: String(row.pay_period), area: String(row.area),
+    starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
+    ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+    status: String(row.status),
+    distance_m: approximateDistance(row.distance_m === null || row.distance_m === undefined ? null : Number(row.distance_m)),
+    created_at: new Date(row.created_at as string).toISOString(),
+    employer_name: row.employer_name ? String(row.employer_name) : null,
+    applicant_count: Number(row.applicant_count ?? 0), headcount: Number(row.headcount ?? 1)
   };
 }
 
@@ -284,6 +304,17 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     }
     return { jobs, nextCursor };
   }
+  async getGuestJob(id: string): Promise<GuestJob | null> {
+    const result = await this.pool.query(
+      `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise, j.pay_period,
+              j.area, j.starts_at, j.ends_at, j.status, j.created_at, j.headcount,
+              u.display_name AS employer_name,
+              (SELECT COUNT(*)::int FROM applications a WHERE a.job_id = j.id
+                AND a.status IN ('applied', 'shortlisted', 'hired')) AS applicant_count
+       FROM jobs j JOIN users u ON u.id = j.employer_id
+       WHERE j.id = $1 AND j.status = 'open' AND j.deleted_at IS NULL`, [id]);
+    return result.rows[0] ? toGuestJob(result.rows[0] as Record<string, unknown>) : null;
+  }
   async jobsMeta(): Promise<JobsMeta> {
     const totals = await this.pool.query(
       `SELECT COUNT(*)::int AS open_jobs,
@@ -300,12 +331,33 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
        WHERE status = 'open' AND deleted_at IS NULL
        GROUP BY category ORDER BY count DESC, category ASC LIMIT 20`
     );
+    const combos = await this.pool.query(
+      `SELECT area, category, COUNT(*)::int AS count FROM jobs
+       WHERE status = 'open' AND deleted_at IS NULL
+       GROUP BY area, category ORDER BY count DESC, area ASC, category ASC LIMIT 100`
+    );
+    const pay = await this.pool.query(
+      `SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY pay_amount_paise) AS median,
+              MIN(pay_amount_paise) AS min, MAX(pay_amount_paise) AS max,
+              COUNT(*)::int AS sample
+       FROM jobs WHERE status = 'open' AND deleted_at IS NULL
+         AND pay_period IN ('day', 'shift')`
+    );
     const row = totals.rows[0] as Record<string, unknown>;
+    const payRow = pay.rows[0] as Record<string, unknown>;
     return {
       open_jobs: Number(row.open_jobs ?? 0),
       employers: Number(row.employers ?? 0),
       areas: (areas.rows as Array<Record<string, unknown>>).map((r) => ({ area: String(r.area), count: Number(r.count) })),
-      categories: (categories.rows as Array<Record<string, unknown>>).map((r) => ({ category: String(r.category), count: Number(r.count) }))
+      categories: (categories.rows as Array<Record<string, unknown>>).map((r) => ({ category: String(r.category), count: Number(r.count) })),
+      area_categories: (combos.rows as Array<Record<string, unknown>>).map((r) => ({
+        area: String(r.area), category: String(r.category), count: Number(r.count)
+      })),
+      pay: Number(payRow.sample ?? 0) > 0 ? {
+        median_day_paise: Math.round(Number(payRow.median)),
+        min_day_paise: Number(payRow.min), max_day_paise: Number(payRow.max),
+        sample: Number(payRow.sample)
+      } : null
     };
   }
 }
