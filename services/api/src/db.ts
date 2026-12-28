@@ -10,12 +10,13 @@ export interface DbPool {
 export type DatabaseRole = "primary" | "fallback";
 
 // Hosted Postgres requires TLS; local docker Postgres does not offer
-// it. Enable SSL when the connection string asks for it (sslmode) or
-// the host is remote, and stay plain for localhost so local
-// development keeps working. rejectUnauthorized is off because pooled
-// endpoints present certificates that do not verify against the pooler
-// hostname; sslmode=verify-full in the URL keeps strict verification.
-function sslConfig(databaseUrl: string): PoolConfig["ssl"] {
+// it. Remote hosts always get TLS with strict certificate
+// verification, whether or not the connection string asks for it;
+// pooled connection strings should still carry sslmode=verify-full so
+// the intent is explicit (see docs/deploy-v2-vercel.md). Plain
+// connections stay only for localhost development and an explicit
+// sslmode=disable.
+export function sslConfig(databaseUrl: string): PoolConfig["ssl"] {
   let url: URL;
   try {
     url = new URL(databaseUrl);
@@ -24,10 +25,12 @@ function sslConfig(databaseUrl: string): PoolConfig["ssl"] {
   }
   const sslmode = url.searchParams.get("sslmode");
   if (sslmode === "disable") return undefined;
-  if (sslmode === "verify-full") return { rejectUnauthorized: true };
+  if (sslmode === "verify-full" || sslmode === "verify-ca") {
+    return { rejectUnauthorized: true };
+  }
   const local = ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
-  if (sslmode || !local) return { rejectUnauthorized: false };
-  return undefined;
+  if (local) return undefined;
+  return { rejectUnauthorized: true };
 }
 
 function makePool(databaseUrl: string): Pool {
@@ -95,23 +98,33 @@ export class FailoverPool implements DbPool {
     return this.active === "fallback" && this.fallback ? this.fallback : this.primary;
   }
 
+  // Switches to the fallback if not already there, logging only the
+  // transition. Returns whether a fallback exists to retry on, so
+  // every caller that failed against the primary can retry even when
+  // a concurrent caller performed the switch first.
   private switchToFallback(reason: unknown): boolean {
-    if (!this.fallback || this.active === "fallback") return false;
-    this.active = "fallback";
-    this.log(JSON.stringify({
-      level: "error",
-      msg: "primary database unreachable, switching to fallback database",
-      code: errorCode(reason) || undefined
-    }));
+    if (!this.fallback) return false;
+    if (this.active !== "fallback") {
+      this.active = "fallback";
+      this.log(JSON.stringify({
+        level: "error",
+        msg: "primary database unreachable, switching to fallback database",
+        code: errorCode(reason) || undefined
+      }));
+    }
     return true;
   }
 
   async query(text: string, params?: unknown[]): Promise<QueryResult> {
+    const roleAtStart = this.active;
     try {
       return await this.pool().query(text, params);
     } catch (err) {
-      if (isConnectFailure(err) && this.switchToFallback(err)) {
-        return this.pool().query(text, params);
+      // Retry once on the fallback only when this query failed to
+      // connect to the primary; a failure already on the fallback, a
+      // query error, or a mid-query connection loss never retries.
+      if (roleAtStart === "primary" && isConnectFailure(err) && this.switchToFallback(err)) {
+        return this.fallback!.query(text, params);
       }
       if (isConnectionLost(err)) this.switchToFallback(err);
       throw err;
@@ -119,11 +132,16 @@ export class FailoverPool implements DbPool {
   }
 
   async connect(): Promise<PoolClient> {
+    const roleAtStart = this.active;
     try {
       return await this.pool().connect();
     } catch (err) {
-      if ((isConnectFailure(err) || isConnectionLost(err)) && this.switchToFallback(err)) {
-        return this.pool().connect();
+      if (
+        roleAtStart === "primary" &&
+        (isConnectFailure(err) || isConnectionLost(err)) &&
+        this.switchToFallback(err)
+      ) {
+        return this.fallback!.connect();
       }
       throw err;
     }
