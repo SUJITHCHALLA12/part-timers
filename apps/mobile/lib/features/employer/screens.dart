@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
+import '../profiles/screens.dart' show employerPostReady;
 import '../stub/stub_data.dart' show StateBlock;
 import 'data.dart';
 
@@ -281,6 +282,11 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
     if (user == null) {
       setState(() => error = 'Sign in to post a job.');
       return;
+    }
+    if (!await employerPostReady(ref)) {
+      if (!mounted) return;
+      final ready = await context.push<bool>('/post-gate') ?? false;
+      if (!ready || !mounted) return;
     }
     setState(() { posting = true; error = null; });
     try {
@@ -747,13 +753,17 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2))
             : PopupMenuButton<String>(
                 onSelected: (value) {
-                  if (value == 'contact') {
+                  if (value == 'profile') {
+                    context.push('/applicant-profile/${applicant.id}');
+                  } else if (value == 'contact') {
                     _revealContact(applicant);
                   } else {
                     _act(applicant, value);
                   }
                 },
                 itemBuilder: (_) => [
+                  const PopupMenuItem(
+                      value: 'profile', child: Text('View profile')),
                   if (applicant.canShortlist)
                     const PopupMenuItem(
                         value: 'shortlisted', child: Text('Shortlist')),

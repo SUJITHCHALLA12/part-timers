@@ -89,9 +89,9 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.person_outline),
             title: const Text('Edit profile'),
-            subtitle: const Text('Name, area, categories, availability'),
+            subtitle: const Text('Quick start, worker and employer profiles, availability'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/profile-setup'),
+            onTap: () => context.push('/my-profile'),
           ),
           ListTile(
             leading: const Icon(Icons.assignment_outlined),

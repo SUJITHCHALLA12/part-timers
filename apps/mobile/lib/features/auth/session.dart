@@ -122,6 +122,12 @@ class Session extends AsyncNotifier<User?> {
   Future<Response<T>> patchAuthed<T>(String path, {Object? data}) =>
       requestAuthed((options) => _dio.patch<T>(path, data: data, options: options));
 
+  Future<Response<T>> putAuthed<T>(String path, {Object? data}) =>
+      requestAuthed((options) => _dio.put<T>(path, data: data, options: options));
+
+  Future<Response<T>> deleteAuthed<T>(String path) =>
+      requestAuthed((options) => _dio.delete<T>(path, options: options));
+
   void updateDisplayName(String name) {
     final current = state.valueOrNull;
     if (current != null) state = AsyncData((name: name, role: current.role));
