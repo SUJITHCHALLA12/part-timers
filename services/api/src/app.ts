@@ -19,6 +19,8 @@ import { HttpIpIntelProvider, NullIpIntelProvider, type IpIntelProvider } from "
 import { locationRouter } from "./modules/location/location.routes";
 import { PgProfilesRepository, type ProfilesRepository } from "./modules/profiles/profiles.repository";
 import { profilesRouter } from "./modules/profiles/profiles.routes";
+import { PgProfilesV1Repository, type ProfilesV1Repository } from "./modules/profiles/profiles-v1.repository";
+import { profilesV1Router } from "./modules/profiles/profiles-v1.routes";
 import { PgApplicationsRepository, type ApplicationsRepository } from "./modules/applications/applications.repository";
 import { applicationsRouter } from "./modules/applications/applications.routes";
 import { PgPasskeyRepository, type PasskeyRepository } from "./modules/auth/passkey.repository";
@@ -33,6 +35,7 @@ export interface AppDeps {
   otpSender?: OtpSender | null;
   ipIntelProvider?: IpIntelProvider;
   profilesRepository?: ProfilesRepository;
+  profilesV1Repository?: ProfilesV1Repository;
   applicationsRepository?: ApplicationsRepository;
   employerJobsRepository?: EmployerJobsRepository;
   passkeyRepository?: PasskeyRepository;
@@ -111,6 +114,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgProfilesRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", profilesRouter(profilesRepository, jwtSecret ?? ""));
+  const profilesV1Repository = deps.profilesV1Repository ?? (config.databaseUrl
+    ? new PgProfilesV1Repository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", profilesV1Router(profilesV1Repository, jwtSecret ?? ""));
   const applicationsRepository = deps.applicationsRepository ?? (config.databaseUrl
     ? new PgApplicationsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
