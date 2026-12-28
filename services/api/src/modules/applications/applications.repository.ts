@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
+import { insertNotification } from "../notifications/notifications.repository";
 
 export type ApplicationStatus =
   | "applied" | "shortlisted" | "offered" | "hired"
@@ -181,7 +182,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       await client.query("BEGIN");
       inTransaction = true;
       const selected = await client.query(
-        `SELECT a.job_id, a.status AS application_status, j.employer_id,
+        `SELECT a.job_id, a.worker_id, a.status AS application_status, j.employer_id, j.title AS job_title,
                 j.status AS job_status, j.headcount
          FROM applications a
          JOIN jobs j ON j.id = a.job_id
@@ -191,6 +192,8 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       );
       const current = selected.rows[0] as {
         job_id: string;
+        worker_id: string;
+        job_title: string;
         application_status: ApplicationStatus;
         employer_id: string;
         job_status: string;
@@ -238,6 +241,22 @@ export class PgApplicationsRepository implements ApplicationsRepository {
           [applicationId, employerId]
         );
       }
+      await insertNotification(client, {
+        userId: String(current.worker_id),
+        type: status === "offered" ? "offer_received"
+          : status === "shortlisted" ? "application_shortlisted"
+          : "application_rejected",
+        title: status === "offered" ? "You have a job offer"
+          : status === "shortlisted" ? "You were shortlisted"
+          : "Application update",
+        body: status === "offered"
+          ? `The employer offered you "${current.job_title}". Accept to share contact details.`
+          : status === "shortlisted"
+            ? `You were shortlisted for "${current.job_title}".`
+            : `Your application for "${current.job_title}" was not selected this time.`,
+        jobId: current.job_id,
+        applicationId
+      });
 
       await client.query("COMMIT");
       inTransaction = false;
@@ -284,6 +303,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       inTransaction = true;
       const selected = await client.query(
         `SELECT a.job_id, a.worker_id, a.status AS application_status,
+                j.employer_id, j.title AS job_title,
                 j.status AS job_status, j.headcount
          FROM applications a
          JOIN jobs j ON j.id = a.job_id
@@ -294,6 +314,8 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       const current = selected.rows[0] as {
         job_id: string;
         worker_id: string;
+        employer_id: string;
+        job_title: string;
         application_status: ApplicationStatus;
         job_status: string;
         headcount: number;
@@ -333,6 +355,16 @@ export class PgApplicationsRepository implements ApplicationsRepository {
          VALUES ($1, $2, $3)`,
         [applicationId, workerId, accept ? "offer_accepted" : "offer_declined"]
       );
+      await insertNotification(client, {
+        userId: String(current.employer_id),
+        type: accept ? "offer_accepted" : "offer_declined",
+        title: accept ? "Offer accepted" : "Offer declined",
+        body: accept
+          ? `The worker accepted your offer for "${current.job_title}". Contact details are now shared.`
+          : `The worker declined your offer for "${current.job_title}".`,
+        jobId: current.job_id,
+        applicationId
+      });
       if (next === "hired") {
         const hired = await client.query(
           "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
@@ -412,7 +444,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       await client.query("BEGIN");
       inTransaction = true;
       const job = await client.query(
-        `SELECT employer_id, status FROM jobs
+        `SELECT employer_id, status, title FROM jobs
          WHERE id = $1 AND deleted_at IS NULL
          FOR UPDATE`,
         [jobId]
@@ -439,6 +471,14 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       if (!inserted.rows[0]) {
         throw new ApiError(409, "APPLICATION_EXISTS", "You already have an active application for this job");
       }
+      await insertNotification(client, {
+        userId: String(job.rows[0].employer_id),
+        type: "application_received",
+        title: "New application",
+        body: `A worker applied for "${String(job.rows[0].title)}".`,
+        jobId,
+        applicationId: String((inserted.rows[0] as ApplicationRow).id)
+      });
 
       await client.query("COMMIT");
       inTransaction = false;
@@ -454,24 +494,50 @@ export class PgApplicationsRepository implements ApplicationsRepository {
   }
 
   async withdraw(applicationId: string, workerId: string): Promise<ApplicationResult> {
-    const changed = await this.pool.query(
-      `UPDATE applications
-       SET status = 'withdrawn', updated_at = now()
-       WHERE id = $1 AND worker_id = $2 AND status IN ('applied', 'shortlisted')
-       RETURNING id, job_id, status, created_at`,
-      [applicationId, workerId]
-    );
-    if (changed.rows[0]) {
+    const client = await this.pool.connect();
+    let inTransaction = false;
+    try {
+      await client.query("BEGIN");
+      inTransaction = true;
+      const changed = await client.query(
+        `UPDATE applications
+         SET status = 'withdrawn', updated_at = now()
+         WHERE id = $1 AND worker_id = $2 AND status IN ('applied', 'shortlisted')
+         RETURNING id, job_id, status, created_at`,
+        [applicationId, workerId]
+      );
+      if (!changed.rows[0]) {
+        const existing = await client.query(
+          "SELECT status FROM applications WHERE id = $1 AND worker_id = $2",
+          [applicationId, workerId]
+        );
+        if (!existing.rows[0]) {
+          throw new ApiError(404, "APPLICATION_NOT_FOUND", "Application not found");
+        }
+        throw new ApiError(409, "APPLICATION_NOT_WITHDRAWABLE", "This application can no longer be withdrawn");
+      }
+      const job = await client.query(
+        "SELECT employer_id, title FROM jobs WHERE id = $1",
+        [(changed.rows[0] as ApplicationRow).job_id]
+      );
+      if (job.rows[0]) {
+        await insertNotification(client, {
+          userId: String(job.rows[0].employer_id),
+          type: "application_withdrawn",
+          title: "Application withdrawn",
+          body: `A worker withdrew from "${String(job.rows[0].title)}".`,
+          jobId: (changed.rows[0] as ApplicationRow).job_id,
+          applicationId
+        });
+      }
+      await client.query("COMMIT");
+      inTransaction = false;
       return toApplication(changed.rows[0] as ApplicationRow);
+    } catch (error) {
+      if (inTransaction) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
     }
-
-    const existing = await this.pool.query(
-      "SELECT status FROM applications WHERE id = $1 AND worker_id = $2",
-      [applicationId, workerId]
-    );
-    if (!existing.rows[0]) {
-      throw new ApiError(404, "APPLICATION_NOT_FOUND", "Application not found");
-    }
-    throw new ApiError(409, "APPLICATION_NOT_WITHDRAWABLE", "This application can no longer be withdrawn");
   }
 }

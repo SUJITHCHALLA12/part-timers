@@ -54,15 +54,17 @@ function applicationPool(options: {
 }) {
   const hiredCounts = [...(options.hiredCounts ?? [0])];
   return fakePool((text, params) => {
-    if (text.includes("SELECT a.job_id, a.status AS application_status")) {
+    if (text.includes("SELECT a.job_id, a.worker_id, a.status AS application_status")) {
       return { rows: [{
-        job_id: JOB, application_status: options.status, employer_id: EMPLOYER,
+        job_id: JOB, worker_id: WORKER, job_title: "Helper",
+        application_status: options.status, employer_id: EMPLOYER,
         job_status: options.jobStatus ?? "open", headcount: options.headcount ?? 1
       }] };
     }
     if (text.includes("SELECT a.job_id, a.worker_id")) {
       return { rows: [{
-        job_id: JOB, worker_id: WORKER, application_status: options.status,
+        job_id: JOB, worker_id: WORKER, employer_id: EMPLOYER, job_title: "Helper",
+        application_status: options.status,
         job_status: options.jobStatus ?? "open", headcount: options.headcount ?? 1
       }] };
     }
