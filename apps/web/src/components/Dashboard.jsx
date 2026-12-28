@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  applyToJob, ensureBothRole, fetchApplicants, fetchEmployerProfile, fetchJobs,
-  fetchMyApplications, fetchMyJobs, fetchWorkerProfile, postJob,
-  setApplicationStatus, withdrawApplication,
+  applyToJob, ensureBothRole, fetchApplicants, fetchApplicationContact,
+  fetchEmployerProfile, fetchJobs, fetchMyApplications, fetchMyJobs,
+  fetchWorkerProfile, postJob, respondToOffer, setApplicationStatus,
+  withdrawApplication,
 } from '../api.js';
 import {
   ApplyGateSheet, MyProfile, PostGateSheet, PublicWorkerProfile,
@@ -13,6 +14,39 @@ export const payLabel = (paise, period) =>
 const whenLabel = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', {
   day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
 }) : null);
+
+export const statusLabel = (status) => ({
+  applied: 'Applied', shortlisted: 'Shortlisted', offered: 'Offer received',
+  hired: 'Hired', rejected: 'Rejected', withdrawn: 'Withdrawn', declined: 'Offer declined',
+}[status] ?? status);
+
+/**
+ * Call / WhatsApp buttons for a hired application. The number is fetched
+ * from the contact endpoint on click, never embedded in list responses;
+ * the API only returns it after the worker has accepted the offer.
+ */
+function ContactButtons({ applicationId, label }) {
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function reveal() {
+    setBusy(true); setError('');
+    try { setPhone((await fetchApplicationContact(applicationId)).contact_phone); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  if (!phone) return (<>
+    <button disabled={busy} onClick={reveal}>
+      {busy ? 'Loading…' : label}
+    </button>
+    {error && <span role="alert"> {error}</span>}
+  </>);
+  const digits = phone.replace(/[^0-9]/g, '');
+  return (<span>
+    <a href={`tel:${phone}`}>Call {phone}</a>{' · '}
+    <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer">WhatsApp</a>
+  </span>);
+}
 
 function useLoad(loader, deps = []) {
   const [state, setState] = useState({ status: 'loading', data: null, error: '' });
@@ -49,7 +83,7 @@ function WorkerDashboard({ user, setUser }) {
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
   const [gateJob, setGateJob] = useState(null);
-  const appliedIds = new Set((apps.data ?? []).filter((a) => a.status !== 'withdrawn')
+  const appliedIds = new Set((apps.data ?? []).filter((a) => !['withdrawn', 'declined', 'rejected'].includes(a.status))
     .map((a) => a.job_id));
 
   async function apply(job) {
@@ -106,7 +140,22 @@ function WorkerDashboard({ user, setUser }) {
         <article className="card" key={a.id}>
           <h3>{a.title}</h3>
           <p>{payLabel(a.pay_amount_paise, a.pay_period)} · {a.area} · {a.category}</p>
-          <p>Status: <strong>{a.status}</strong></p>
+          <p>Status: <strong>{statusLabel(a.status)}</strong></p>
+          {a.status === 'offered' && (<>
+            <p>The employer has offered you this job. Accepting shares
+              contact details with both of you.</p>
+            <button className="cta" disabled={busy === a.id}
+              onClick={() => act(a.id, () => respondToOffer(a.id, true),
+                'Offer accepted. You can now contact the employer.')}>
+              {busy === a.id ? 'Accepting…' : 'Accept offer'}
+            </button>{' '}
+            <button disabled={busy === a.id}
+              onClick={() => act(a.id, () => respondToOffer(a.id, false), 'Offer declined.')}>
+              Decline
+            </button>
+          </>)}
+          {a.status === 'hired' && (
+            <ContactButtons applicationId={a.id} label="Show employer contact" />)}
           {['applied', 'shortlisted'].includes(a.status) && (
             <button disabled={busy === a.id}
               onClick={() => act(a.id, () => withdrawApplication(a.id), 'Application withdrawn.')}>
@@ -211,7 +260,7 @@ function Applicants({ job }) {
       {(list) => list.map((a) => (
         <div className="applicant" key={a.id}>
           <span>{a.worker_name || 'Worker'}{a.worker_area ? ` · ${a.worker_area}` : ''}
-            {' '}· <strong>{a.status}</strong></span>
+            {' '}· <strong>{a.status === 'offered' ? 'Offer sent' : statusLabel(a.status)}</strong></span>
           <button onClick={() => setProfileId(profileId === a.id ? null : a.id)}>
             {profileId === a.id ? 'Hide profile' : 'View profile'}
           </button>
@@ -221,9 +270,16 @@ function Applicants({ job }) {
             <button disabled={busy === a.id} onClick={() => act(a.id, 'rejected')}>Reject</button>
           </>}
           {a.status === 'shortlisted' && <>
-            <button disabled={busy === a.id} onClick={() => act(a.id, 'hired')}>Hire</button>
+            <button disabled={busy === a.id} onClick={() => act(a.id, 'offered')}>Send offer</button>
             <button disabled={busy === a.id} onClick={() => act(a.id, 'rejected')}>Reject</button>
           </>}
+          {a.status === 'offered' && <>
+            <span>Waiting for the worker to accept. Contact details are
+              shared only after they accept.</span>
+            <button disabled={busy === a.id} onClick={() => act(a.id, 'rejected')}>Withdraw offer</button>
+          </>}
+          {a.status === 'hired' && (
+            <ContactButtons applicationId={a.id} label="Show worker contact" />)}
         </div>))}
     </State>
   </div>);
