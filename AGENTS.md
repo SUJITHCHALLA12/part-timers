@@ -22,14 +22,15 @@ plus a website, sharing one backend API.
 
 ## 2. Current status (verified on `main`, 27 Dec 2026 — do not overstate)
 
-- `services/api` — legacy JavaScript/SQLite API still serves production.
+- `services/api` — the legacy JavaScript/SQLite API has been deleted;
+  only the v2 API remains and non-v1 `/api/*` paths return 404.
   V2 TypeScript/Express API has PostGIS guest job search (PR #19),
   WhatsApp OTP and rotating JWT sessions (PR #22), authenticated profile
   read/update (PR #26), and request-boundary/pagination hardening (PR #28).
   V2 is not wired to production traffic. API CI and real PostGIS proof are
   still missing; see `docs/implementation/backlog.md`.
 - `apps/web` — Vite + React website (PR #17), live on Vercel. Guest
-  browsing and worker/employer flows still use the legacy API.
+  browsing and worker/employer flows use the v2 API (`/api/v1`).
 - `apps/mobile` — Flutter app screens (PR #16) were extended in PR #27.
   The guest job feed and OTP use v2 API routes. Profile editing,
   applications, employer posting/review, saved jobs and several other
@@ -37,8 +38,9 @@ plus a website, sharing one backend API.
   and earnings are labelled stubs. PR #27 merged without Flutter analyze
   or tests because the SDK was unavailable in its build environment.
   Never describe the app as complete or its local actions as persisted.
-- `apps/mobile/lib/features` now contains feature screens and providers;
-  older files under `lib/screens` remain. `API_V2_URL` must be supplied
+- `apps/mobile/lib/features` contains feature screens and providers;
+  the old legacy screens are deleted, only `lib/screens/shell.dart`
+  remains. `API_V2_URL` must be supplied
   when running the v2-backed screens; v2 has no production cutover yet.
 - API Jest tests include PostGIS integration cases that require a real
   database via `TEST_DATABASE_URL`. No API CI workflow is present on
@@ -73,7 +75,7 @@ in India — rate-limit and cap OTP sends per number/IP.
 
 - `apps/mobile` — Flutter app; current feature screens/providers live under `lib/features`, with older screen files still present
 - `apps/web` — website client (canonical; no root-level copy)
-- `services/api` — legacy JS API (`server.js`) + v2 TypeScript API (`src/`)
+- `services/api` — v2 TypeScript API (`src/`); the legacy JS API is deleted
 - `services/api/migrations` — numbered SQL files; never edit an applied
   migration, add a new one
 - `infra` — local/dev infrastructure (e.g. Postgres/PostGIS compose)

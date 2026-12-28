@@ -42,9 +42,9 @@ Status at 27 Dec 2026 (PRs #16-#19 merged):
 
 | Part | Built | Stubbed / planned |
 |---|---|---|
-| Legacy API (`services/api/server.js`) | Express + SQLite, WhatsApp OTP, guest jobs, apply/post flows; serves production on Vercel | Ephemeral DB; hosted Postgres pending |
+| Legacy API | Deleted (it exposed phone numbers); non-v1 `/api/*` returns 404 | — |
 | Web (`apps/web`) | React + Vite landing, `account.html` signed-in app | Full pre/post-login dashboards; testimonials placeholder |
-| Mobile (`apps/mobile`) | Flutter screens wired to legacy API, OTP login, signed APK workflow | Earnings/offers/messages placeholders; nearby not location-filtered |
+| Mobile (`apps/mobile`) | Flutter screens wired to the v2 API, OTP login, signed APK workflow | Earnings/messages placeholders |
 | v2 API (`services/api/src/`) | TypeScript Express, PostgreSQL/PostGIS, health + guest jobs, Jest tests | Not production-wired; auth and core domain are Phases 2-3 |
 
 Live: https://part-timers.vercel.app/ ·
@@ -52,9 +52,9 @@ APK: https://github.com/SUJITHCHALLA12/part-timers/releases/download/v0.1.0/part
 Phase plan: [`docs/implementation/`](docs/implementation/README.md)
 
 
-- `services/api` contains two APIs: the legacy Node.js/Express + SQLite MVP (WhatsApp OTP, serves production today) and the Phase 1 TypeScript v2 API in `services/api/src/` (PostgreSQL/PostGIS, PR #19) which is not wired to production traffic yet.
-- `apps/web` contains the Vite + React website (PR #17), live on Vercel, using the legacy API.
-- `apps/mobile` contains the Flutter app (PR #16): real screens, partial legacy-API wiring, labelled placeholders for earnings/messages/notifications.
+- `services/api` contains the TypeScript v2 API in `services/api/src/` (PostgreSQL/PostGIS). The legacy Node.js/Express + SQLite MVP has been deleted.
+- `apps/web` contains the Vite + React website (PR #17), live on Vercel, using the v2 API.
+- `apps/mobile` contains the Flutter app (PR #16): real screens on the v2 API, labelled placeholders for earnings/messages/notifications.
 
 Phase status, evidence and the fixes backlog live in
 [`docs/implementation/README.md`](docs/implementation/README.md) and
@@ -97,7 +97,7 @@ Note: WhatsApp authentication messages are charged per message in India, and a p
 ```sh
 npm run install:api    # API dependencies
 npm run install:web    # web dependencies
-npm run dev:api        # legacy API on http://localhost:3000
+npm run dev:api        # v2 API on http://localhost:3000
 npm run dev:web        # Vite dev server for apps/web
 npm run test:api       # API tests (PostGIS integration needs TEST_DATABASE_URL)
 npm run lint:api       # API lint

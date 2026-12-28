@@ -115,6 +115,14 @@ export const setApplicationStatus = async (id, status) =>
   (await authed(`/api/v1/applications/${id}/status`, {
     method: 'PATCH', body: JSON.stringify({ status }),
   })).data;
+/** Worker answers an offer; accepting is what reveals contact details. */
+export const respondToOffer = async (id, accept) =>
+  (await authed(`/api/v1/applications/${id}/offer/${accept ? 'accept' : 'decline'}`, {
+    method: 'POST',
+  })).data;
+/** Phone of the other party; the API only returns it after acceptance. */
+export const fetchApplicationContact = async (id) =>
+  (await authed(`/api/v1/applications/${id}/contact`)).data;
 
 export const checkLocation = (signals) =>
   raw('/api/v1/location/check', { method: 'POST', body: JSON.stringify(signals) });

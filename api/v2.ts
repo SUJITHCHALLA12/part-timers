@@ -1,5 +1,6 @@
 // Vercel serverless entry point for the v2 API (/api/v1/*).
-// Legacy /api/* routes keep going to api/index.js unchanged.
+// Non-v1 /api/* paths also land here and 404 in the app: the
+// legacy API that used to serve them has been deleted.
 //
 // vercel.json rewrites /api/v1/<path> to /api/v2?__path=<path>, so the
 // original path is restored here before Express sees the request; the
