@@ -1,16 +1,22 @@
 import { useState } from 'react';
 
-export const Header = ({ signIn }) => (
+export const Header = ({ signIn, user, onDashboard, onSignOut }) => (
   <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav><a href="#jobs">Jobs</a><a href="#how">How it works</a>
-    <button onClick={() => signIn('post')}>Post a job</button><button className="cta" onClick={() => signIn()}>Sign in</button></nav></header>);
+    <button onClick={() => signIn('post')}>Post a job</button>
+    {user ? <><button className="cta" onClick={onDashboard}>Dashboard</button>
+      <button onClick={onSignOut}>Sign out</button></>
+      : <button className="cta" onClick={() => signIn()}>Sign in</button>}</nav></header>);
 export const Hero = ({ query, setQuery }) => (
   <section className="hero"><h1>Find part-time work near you</h1><p>Browse open jobs from local employers. No sign-in needed.</p>
     <input type="search" aria-label="Search jobs" placeholder="Search job or place" value={query} onChange={(e) => setQuery(e.target.value)} /></section>);
 export const CategoryFilter = ({ list, value, onChange }) => (
   <div className="chips">{list.map((c) => <button key={c} aria-pressed={c === value} onClick={() => onChange(c)}>{c}</button>)}</div>);
 export const JobCard = ({ job, onApply }) => (
-  <article className="card"><h3>{job.title}</h3><strong>₹{job.pay}</strong><p>{job.byName || 'Local employer'} · {job.place}</p>
-    <p>{[job.cat, job.when].filter(Boolean).join(' · ')}</p><p>{job.desc}</p><button className="cta" onClick={onApply}>Apply</button></article>);
+  <article className="card"><h3>{job.title}</h3>
+    <strong>₹{(job.pay_amount_paise / 100).toLocaleString('en-IN')} / {job.pay_period}</strong>
+    <p>{job.area}</p><p>{job.category}</p>
+    {job.description && <p>{job.description}</p>}
+    <button className="cta" onClick={onApply}>Apply</button></article>);
 export function JobList({ status, jobs, slow, retry, signIn, clear }) {
   if (status === 'loading') return <>{slow && <p role="status">The server is slow to respond. Still loading…</p>}<div className="grid">{[1, 2, 3].map((i) => <div key={i} className="card skeleton" />)}</div></>;
   if (status !== 'ready') return <div className="card"><p>{status === 'offline' ? 'You are offline.' : 'Jobs could not be loaded.'}</p><button onClick={retry}>Retry</button></div>;

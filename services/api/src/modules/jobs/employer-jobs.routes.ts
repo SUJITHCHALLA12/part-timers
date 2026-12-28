@@ -30,6 +30,16 @@ export function employerJobsRouter(
   jwtSecret: string
 ): Router {
   const router = Router();
+  router.get("/employer/jobs", requireAuth(jwtSecret), requireRole("employer"), async (req, res, next) => {
+    try {
+      if (!repository) {
+        throw new ApiError(503, "JOBS_UNAVAILABLE", "Jobs are temporarily unavailable");
+      }
+      res.json({ data: await repository.listForEmployer(req.auth!.userId) });
+    } catch (error) {
+      next(error);
+    }
+  });
   router.post("/jobs", requireAuth(jwtSecret), requireRole("employer"), async (req, res, next) => {
     try {
       const input = createJobSchema.parse(req.body);

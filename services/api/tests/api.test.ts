@@ -194,6 +194,39 @@ describe("phase 1 api", () => {
     expect(invalid.body.error.code).toBe("VALIDATION_ERROR");
   });
 
+  it("employer jobs list requires employer role and returns own jobs", async () => {
+    const jwtSecret = "employer-jobs-test-secret-at-least-32-chars";
+    const employerJobsRepository = {
+      async createJob() { throw new Error("not used"); },
+      async listForEmployer(employerId: string) {
+        expect(employerId).toBe("00000000-0000-4000-8000-000000000402");
+        return [{
+          id: "00000000-0000-4000-8000-000000000101", title: "Stock helper",
+          category: "retail", description: "", pay_amount_paise: 40000,
+          pay_period: "day", area: "Central", starts_at: null, ends_at: null,
+          headcount: 2, status: "open", created_at: "2026-12-27T00:00:00.000Z",
+          applicant_count: 3
+        }];
+      }
+    };
+    const app = createApp({ ...config, jwtSecret }, stubRepository, { employerJobsRepository });
+    expect((await request(app).get("/api/v1/employer/jobs")).status).toBe(401);
+    const workerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000401", role: "worker",
+      displayName: null, area: null
+    }, jwtSecret);
+    expect((await request(app).get("/api/v1/employer/jobs")
+      .set("Authorization", `Bearer ${workerToken}`)).status).toBe(403);
+    const employerToken = signAccessToken({
+      id: "00000000-0000-4000-8000-000000000402", role: "employer",
+      displayName: null, area: null
+    }, jwtSecret);
+    const res = await request(app).get("/api/v1/employer/jobs")
+      .set("Authorization", `Bearer ${employerToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data[0].applicant_count).toBe(3);
+  });
+
   it("profile reads and updates require authentication", async () => {
     const app = createApp(config, stubRepository);
     const getResponse = await request(app).get("/api/v1/profile/me");

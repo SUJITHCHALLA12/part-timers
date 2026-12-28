@@ -59,8 +59,14 @@ export interface CreatedJob {
   created_at: string;
 }
 
+export interface EmployerJob extends Omit<CreatedJob, "status"> {
+  status: string;
+  applicant_count: number;
+}
+
 export interface EmployerJobsRepository {
   createJob(employerId: string, input: CreateJobInput): Promise<CreatedJob>;
+  listForEmployer(employerId: string): Promise<EmployerJob[]>;
 }
 
 interface Cursor { d: number | null; c: string; id: string }
@@ -122,6 +128,37 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       status: "open",
       created_at: new Date(row.created_at as string).toISOString()
     };
+  }
+
+  async listForEmployer(employerId: string): Promise<EmployerJob[]> {
+    const result = await this.pool.query(
+      `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise,
+              j.pay_period, j.area, j.starts_at, j.ends_at, j.headcount,
+              j.status, j.created_at,
+              COUNT(a.id)::int AS applicant_count
+       FROM jobs j
+       LEFT JOIN applications a ON a.job_id = j.id
+       WHERE j.employer_id = $1 AND j.deleted_at IS NULL
+       GROUP BY j.id
+       ORDER BY j.created_at DESC, j.id DESC
+       LIMIT 100`,
+      [employerId]
+    );
+    return (result.rows as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id),
+      title: String(row.title),
+      category: String(row.category),
+      description: String(row.description),
+      pay_amount_paise: Number(row.pay_amount_paise),
+      pay_period: String(row.pay_period),
+      area: String(row.area),
+      starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
+      ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+      headcount: Number(row.headcount),
+      status: String(row.status),
+      created_at: new Date(row.created_at as string).toISOString(),
+      applicant_count: Number(row.applicant_count)
+    }));
   }
 
   async listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }> {

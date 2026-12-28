@@ -1,21 +1,114 @@
-// Express API base: same-origin locally, VITE_API_BASE_URL on Pages/Vercel.
+// V2 API client. Same-origin on Vercel; VITE_API_BASE_URL elsewhere.
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '';
+const ACCESS = 'pt_access_token';
+const REFRESH = 'pt_refresh_token';
 
-async function request(path, options = {}) {
+export const getAccessToken = () => localStorage.getItem(ACCESS);
+export const isSignedIn = () => Boolean(localStorage.getItem(REFRESH));
+
+function saveSession(data) {
+  if (data.access_token) localStorage.setItem(ACCESS, data.access_token);
+  if (data.refresh_token) localStorage.setItem(REFRESH, data.refresh_token);
+  return data;
+}
+export function clearSession() {
+  localStorage.removeItem(ACCESS);
+  localStorage.removeItem(REFRESH);
+}
+
+async function raw(path, options = {}, token) {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
     ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Request failed. Please try again.');
+  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error?.message || 'Request failed. Please try again.');
+    err.status = res.status;
+    err.code = data.error?.code;
+    throw err;
+  }
   return data;
 }
 
-export const fetchPublicJobs = () => request('/api/jobs/public');
-export const sendOtp = (phone) =>
-  request('/api/otp/send', { method: 'POST', body: JSON.stringify({ phone }) });
-export const verifyOtp = (phone, code) =>
-  request('/api/otp/verify', { method: 'POST', body: JSON.stringify({ phone, code }) });
+let refreshing = null;
+async function refreshSession() {
+  const refresh = localStorage.getItem(REFRESH);
+  if (!refresh) throw new Error('Sign in to continue');
+  refreshing ??= raw('/api/v1/auth/refresh', {
+    method: 'POST', body: JSON.stringify({ refresh_token: refresh }),
+  }).then(saveSession).catch((e) => { clearSession(); throw e; })
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+/** Authenticated request; refreshes the access token once on 401. */
+export async function authed(path, options = {}) {
+  try {
+    return await raw(path, options, getAccessToken());
+  } catch (e) {
+    if (e.status !== 401 || !localStorage.getItem(REFRESH)) throw e;
+    await refreshSession();
+    return raw(path, options, getAccessToken());
+  }
+}
+
+export const fetchJobs = async ({ q, category } = {}) => {
+  const params = new URLSearchParams({ limit: '50' });
+  if (q) params.set('q', q);
+  if (category && category !== 'All') params.set('category', category);
+  const data = await raw(`/api/v1/jobs?${params}`);
+  return data.data ?? [];
+};
+
+export const requestOtp = (phone) => raw('/api/v1/auth/otp/request', {
+  method: 'POST', body: JSON.stringify({ phone: `+91${phone}` }),
+});
+export const verifyOtp = async (phone, code) => saveSession(await raw('/api/v1/auth/otp/verify', {
+  method: 'POST', body: JSON.stringify({ phone: `+91${phone}`, code }),
+}));
+export async function signOut() {
+  const refresh = localStorage.getItem(REFRESH);
+  clearSession();
+  if (refresh) {
+    await raw('/api/v1/auth/logout', {
+      method: 'POST', body: JSON.stringify({ refresh_token: refresh }),
+    }).catch(() => {});
+  }
+}
+
+export const fetchMe = async () => (await authed('/api/v1/auth/me')).user;
+export const patchProfile = async (patch) =>
+  (await authed('/api/v1/profile/me', { method: 'PATCH', body: JSON.stringify(patch) })).data;
+
+/** Switch role to "both" and rotate tokens so the new role takes effect. */
+export async function ensureBothRole(user) {
+  if (user.role === 'both') return user;
+  await patchProfile({ role: 'both' });
+  const session = await refreshSession();
+  return session.user ?? { ...user, role: 'both' };
+}
+
+export const fetchMyApplications = async () =>
+  (await authed('/api/v1/applications/me')).data ?? [];
+export const applyToJob = async (jobId) =>
+  (await authed(`/api/v1/jobs/${jobId}/applications`, { method: 'POST' })).data;
+export const withdrawApplication = async (id) =>
+  (await authed(`/api/v1/applications/${id}/withdraw`, { method: 'POST' })).data;
+
+export const fetchMyJobs = async () => (await authed('/api/v1/employer/jobs')).data ?? [];
+export const postJob = async (job) =>
+  (await authed('/api/v1/jobs', { method: 'POST', body: JSON.stringify(job) })).data;
+export const fetchApplicants = async (jobId) =>
+  (await authed(`/api/v1/jobs/${jobId}/applications`)).data ?? [];
+export const setApplicationStatus = async (id, status) =>
+  (await authed(`/api/v1/applications/${id}/status`, {
+    method: 'PATCH', body: JSON.stringify({ status }),
+  })).data;
 
 export const checkLocation = (signals) =>
-  request('/api/v1/location/check', { method: 'POST', body: JSON.stringify(signals) });
+  raw('/api/v1/location/check', { method: 'POST', body: JSON.stringify(signals) });
