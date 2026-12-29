@@ -15,17 +15,22 @@ API shape (`photo_url`) would not change.
 
 ## Rules
 
-- JPEG, PNG or WebP only, validated by file content, max 2 MB.
+- JPEG, PNG or WebP only, validated by file content, max 2 MB and
+  4096x4096 / 16 MP (dimensions read from headers, no full decode).
 - Metadata (EXIF location/camera, text chunks) is stripped by the API
   before storage; clients also downscale on mobile.
-- Worker photo: visible only to the worker and employers they applied
-  to (not when either side blocked the other). Served with auth.
-- Employer photo: public, like the employer public profile.
+- Worker photo: visible only to the worker and employers with a live
+  application (applied/shortlisted/offered/hired/completed; access
+  ends on withdraw/reject/decline, and when either side blocked the
+  other). Served with auth, `Cache-Control: private, no-store`.
+- Employer photo: upload and public view both require an employer
+  profile to exist; then public, like the employer public profile.
 - No photo: initials avatar everywhere.
 - Removing deletes the stored bytes; account deletion deletes photos
   in the same transaction.
 
 ## Before merging
 
-Run migration `0011_profile_photos.sql` on every database the API can
+Migration `0011_profile_photos.sql` is idempotent (`IF NOT EXISTS`),
+so ordering is safe, but still run it on every database the API can
 reach and record it in `schema_migrations`, like earlier migrations.

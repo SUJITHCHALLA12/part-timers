@@ -24,9 +24,11 @@ function jpegWithExif(): Buffer {
   app1[0] = 0xff; app1[1] = 0xe1; app1.writeUInt16BE(exif.length + 2, 2);
   exif.copy(app1, 4);
   const dqt = Buffer.from([0xff, 0xdb, 0x00, 0x04, 0x00, 0x10]);
+  const sof = Buffer.from([0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x50,
+    0x00, 0x64, 0x01, 0x01, 0x11, 0x00]); // 100x80
   const sos = Buffer.from([0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
     0x11, 0x22, 0xff, 0xd9]);
-  return Buffer.concat([Buffer.from([0xff, 0xd8]), app1, dqt, sos]);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), app1, dqt, sof, sos]);
 }
 function pngWithText(): Buffer {
   const chunk = (type: string, data: Buffer) => {
@@ -36,7 +38,8 @@ function pngWithText(): Buffer {
   };
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", Buffer.alloc(13)),
+    chunk("IHDR", (() => { const b = Buffer.alloc(13);
+      b.writeUInt32BE(100, 0); b.writeUInt32BE(80, 4); return b; })()),
     chunk("tEXt", Buffer.from("Location\0home-address-secret")),
     chunk("eXIf", Buffer.from("gps-secret")),
     chunk("IDAT", Buffer.from([1, 2, 3])),
@@ -59,6 +62,35 @@ describe("cleanPhoto", () => {
     expect(data.includes("gps-secret")).toBe(false);
     expect(data.includes("IDAT")).toBe(true);
   });
+  it("rejects oversize dimensions from crafted headers", () => {
+    const jpeg = Buffer.from(jpegWithExif());
+    const sofAt = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
+    jpeg.writeUInt16BE(8000, sofAt + 7); // width
+    expect(() => cleanPhoto(jpeg)).toThrow(/4096/);
+    const png = Buffer.from(pngWithText());
+    png.writeUInt32BE(5000, 16); png.writeUInt32BE(5000, 20);
+    expect(() => cleanPhoto(png)).toThrow(/4096/);
+    const webpChunk = (type: string, data: Buffer) => {
+      const out = Buffer.alloc(8 + data.length + (data.length % 2));
+      out.write(type, 0, "ascii"); out.writeUInt32LE(data.length, 4);
+      data.copy(out, 8); return out;
+    };
+    const vp8x = Buffer.alloc(10);
+    vp8x.writeUIntLE(4999, 4, 3); vp8x.writeUIntLE(99, 7, 3); // 5000x100
+    const body = Buffer.concat([Buffer.from("WEBP"), webpChunk("VP8X", vp8x),
+      webpChunk("VP8 ", Buffer.alloc(10))]);
+    const riff = Buffer.alloc(8); riff.write("RIFF", 0, "ascii");
+    riff.writeUInt32LE(body.length, 4);
+    expect(() => cleanPhoto(Buffer.concat([riff, body]))).toThrow(/4096/);
+    // VP8L small image passes dimension check
+    const vp8l = Buffer.alloc(5); vp8l[0] = 0x2f;
+    vp8l.writeUInt32LE(99 | (79 << 14), 1); // 100x80
+    const body2 = Buffer.concat([Buffer.from("WEBP"), webpChunk("VP8L", vp8l)]);
+    const riff2 = Buffer.alloc(8); riff2.write("RIFF", 0, "ascii");
+    riff2.writeUInt32LE(body2.length, 4);
+    expect(cleanPhoto(Buffer.concat([riff2, body2])).contentType)
+      .toBe("image/webp");
+  });
   it("rejects non-images and oversize files", () => {
     expect(() => cleanPhoto(Buffer.from("not an image"))).toThrow();
     expect(() => cleanPhoto(Buffer.alloc(0))).toThrow();
@@ -78,10 +110,14 @@ function fakeRepository() {
     async getWorkerProfile() { return null; },
     async putWorkerProfile() { throw new Error("unused"); },
     async putAvailability() { return []; },
-    async getEmployerProfile() { return null; },
+    async getEmployerProfile(id: string) {
+      return id === EMPLOYER ? { user_id: EMPLOYER } : null;
+    },
     async putEmployerProfile() { throw new Error("unused"); },
     async getApplicationWorkerProfile() { throw new Error("unused"); },
-    async getPublicEmployerProfile() { return null; },
+    async getPublicEmployerProfile(id: string) {
+      return id === EMPLOYER ? { user_id: EMPLOYER } : null;
+    },
     async createReport() { return { id: WORKER, status: "open" }; },
     async blockUser() {}, async unblockUser() {},
     async listBlocks() { return []; },
@@ -176,5 +212,20 @@ describe("profile photo routes", () => {
     const pub = await request(server).get(`/api/v1/employers/${EMPLOYER}/photo`);
     expect(pub.status).toBe(200);
     expect(pub.headers["content-type"]).toContain("image/png");
+  });
+  it("employer photo needs an employer profile; worker photo no-store", async () => {
+    const { server } = setup();
+    const up = await request(server).put("/api/v1/me/employer-profile/photo")
+      .set(auth(STRANGER, "employer")).set("Content-Type", "image/png")
+      .send(pngWithText());
+    expect(up.status).toBe(404);
+    const pub = await request(server).get(`/api/v1/employers/${STRANGER}/photo`);
+    expect(pub.status).toBe(404);
+    await request(server).put("/api/v1/me/worker-profile/photo")
+      .set(auth(WORKER, "worker")).set("Content-Type", "image/jpeg")
+      .send(jpegWithExif());
+    const seen = await request(server).get(`/api/v1/workers/${WORKER}/photo`)
+      .set(auth(WORKER, "worker"));
+    expect(seen.headers["cache-control"]).toContain("no-store");
   });
 });

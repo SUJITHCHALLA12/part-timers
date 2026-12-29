@@ -5,7 +5,7 @@
 -- Move to object storage later only if volume makes bytea hurt; the API
 -- shape (photo_url) does not change.
 
-CREATE TABLE profile_photos (
+CREATE TABLE IF NOT EXISTS profile_photos (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK (kind IN ('worker', 'employer')),
   content_type TEXT NOT NULL
@@ -14,3 +14,6 @@ CREATE TABLE profile_photos (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, kind)
 );
+
+-- Idempotent: safe to run before merge / re-run. Still run on both
+-- databases before merging so the table exists when code deploys.

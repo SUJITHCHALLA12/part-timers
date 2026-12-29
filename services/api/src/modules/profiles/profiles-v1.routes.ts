@@ -292,15 +292,24 @@ export function profilesV1Router(
   // is stripped server-side; replacing overwrites the single stored row.
   const upload = express.raw({ type: ["image/jpeg", "image/png", "image/webp"],
     limit: MAX_PHOTO_BYTES });
-  const sendPhoto = (res: Response, photo: { contentType: string; data: Buffer }) => {
+  const sendPhoto = (res: Response,
+      photo: { contentType: string; data: Buffer }, isWorker = false) => {
     res.setHeader("Content-Type", photo.contentType);
-    res.setHeader("Cache-Control", "private, max-age=86400");
+    // Worker photos are access-controlled and access can end
+    // (withdraw/reject), so never let caches keep serving them.
+    res.setHeader("Cache-Control", isWorker
+      ? "private, no-store" : "private, max-age=86400");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.send(photo.data);
   };
   for (const kind of ["worker", "employer"] as const) {
     router.put(`/me/${kind}-profile/photo`, auth, upload, async (req, res, next) => {
       try {
+        if (kind === "employer" &&
+            !await repo().getEmployerProfile(req.auth!.userId)) {
+          throw new ApiError(404, "EMPLOYER_PROFILE_NOT_FOUND",
+            "Create your employer profile before adding a photo");
+        }
         const photo = cleanPhoto(req.body as Buffer);
         const { updated_at } = await repo().putPhoto(req.auth!.userId, kind, photo);
         res.json({ data: { photo_url: photoUrl(kind, req.auth!.userId, updated_at) } });
@@ -322,13 +331,16 @@ export function profilesV1Router(
       }
       const photo = await repo().getPhoto(id, "worker");
       if (!photo) throw new ApiError(404, "PHOTO_NOT_FOUND", "Photo not found");
-      sendPhoto(res, photo);
+      sendPhoto(res, photo, true);
     } catch (error) { next(error); }
   });
   // Employer/premises photo: public, like the employer profile itself.
   router.get("/employers/:id/photo", async (req, res, next) => {
     try {
       const { id } = idParams.parse(req.params);
+      if (!await repo().getPublicEmployerProfile(id)) {
+        throw new ApiError(404, "PHOTO_NOT_FOUND", "Photo not found");
+      }
       const photo = await repo().getPhoto(id, "employer");
       if (!photo) throw new ApiError(404, "PHOTO_NOT_FOUND", "Photo not found");
       sendPhoto(res, photo);

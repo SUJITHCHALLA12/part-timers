@@ -441,6 +441,7 @@ export class PgProfilesV1Repository implements ProfilesV1Repository {
     const r = await this.pool.query(
       `SELECT 1 FROM applications a JOIN jobs j ON j.id = a.job_id
        WHERE a.worker_id = $2 AND j.employer_id = $1
+         AND a.status IN ('applied','shortlisted','offered','hired','completed')
          AND NOT EXISTS (SELECT 1 FROM blocks b
            WHERE (b.blocker_id = $1 AND b.blocked_id = $2)
               OR (b.blocker_id = $2 AND b.blocked_id = $1))
