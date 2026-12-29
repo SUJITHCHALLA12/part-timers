@@ -178,3 +178,12 @@ export async function fetchPhotoObjectUrl(photoUrl) {
   if (!res.ok) return null;
   return URL.createObjectURL(await res.blob());
 }
+
+export const fetchPaymentDetails = async () =>
+  (await authed('/api/v1/me/payout-methods')).data;
+export const savePayoutMethod = (body) => put('/api/v1/me/payout-methods', body);
+export const deletePayoutMethod = async (id) =>
+  (await authed(`/api/v1/me/payout-methods/${id}`, { method: 'DELETE' })).data;
+export const saveBillingProfile = (body) => put('/api/v1/me/billing-profile', body);
+export const deleteBillingProfile = async () =>
+  (await authed('/api/v1/me/billing-profile', { method: 'DELETE' })).data;

@@ -8,6 +8,7 @@ import { fetchEmployerProfile, fetchWorkerProfile } from '../api.js';
 import {
   ApplyGateSheet, Avatar, MyProfile, PostGateSheet, PublicWorkerProfile,
 } from './Profiles.jsx';
+import PaymentDetails from './Payments.jsx';
 
 export const payLabel = (paise, period) =>
   `₹${(paise / 100).toLocaleString('en-IN')} / ${period}`;
@@ -322,14 +323,18 @@ export default function Dashboard({ user, setUser, initialTab }) {
           onClick={() => setTab('employer')}>Hire workers</button>
         <button role="tab" aria-selected={tab === 'profile'} aria-pressed={tab === 'profile'}
           onClick={() => setTab('profile')}>My profile</button>
+        <button role="tab" aria-selected={tab === 'payments'} aria-pressed={tab === 'payments'}
+          onClick={() => setTab('payments')}>Payment details</button>
       </div>
       {tab === 'worker'
         ? <WorkerDashboard user={user} setUser={setUser} />
         : tab === 'employer'
           ? <EmployerDashboard user={user} setUser={setUser} />
-          : <MyProfile />}
+          : tab === 'payments'
+            ? <PaymentDetails />
+            : <MyProfile onOpenPayments={() => setTab('payments')} />}
       <div className="card">
-        <p>Messages, notifications, earnings and payments are not available yet.</p>
+        <p>Messages and earnings are not available yet. Payments are coming soon — you can save payment details now.</p>
       </div>
     </section>
   );
