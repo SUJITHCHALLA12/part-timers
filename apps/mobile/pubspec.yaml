@@ -16,7 +16,7 @@ dependencies:
   url_launcher: ^6.3.0  # tel:/WhatsApp links for hired contacts
   image_picker: ^1.1.2  # choose/take profile photo
 dependency_overrides:
-  image_picker_android: 0.8.12+15  # newer needs newer Flutter than CI
+  image_picker_android: 0.8.12+25  # newer needs newer Flutter than CI
 dev_dependencies:
   flutter_test:
     sdk: flutter
