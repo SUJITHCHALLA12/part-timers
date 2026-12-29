@@ -4,7 +4,25 @@ import { ApiError } from "../../errors";
 
 export type ApplicationStatus =
   | "applied" | "shortlisted" | "offered" | "hired"
+  | "completed" | "no_show"
   | "rejected" | "withdrawn" | "declined";
+
+export type ApplicationOutcome = "completed" | "no_show";
+
+/** Either party can confirm completion; only the employer marks a no-show. */
+export function canRecordOutcome(
+  from: ApplicationStatus,
+  outcome: ApplicationOutcome,
+  isEmployer: boolean
+): boolean {
+  if (from !== "hired") return false;
+  return outcome === "completed" || isEmployer;
+}
+
+/** Ratings exist only for completed work, from one party to the other. */
+export function canRate(from: ApplicationStatus): boolean {
+  return from === "completed";
+}
 
 /**
  * Daily offer cap for employers who are not verified yet
@@ -60,6 +78,16 @@ export interface EmployerApplicantResult {
   worker_area: string | null;
 }
 
+export interface RatingResult {
+  id: string;
+  application_id: string;
+  rater_id: string;
+  ratee_id: string;
+  score: number;
+  comment: string | null;
+  created_at: string;
+}
+
 export interface ContactDetails {
   contact_phone: string;
   area: string;
@@ -85,6 +113,18 @@ export interface ApplicationsRepository {
   getHiredContact(applicationId: string, userId: string): Promise<ContactDetails>;
   apply(jobId: string, workerId: string): Promise<ApplicationResult>;
   withdraw(applicationId: string, workerId: string): Promise<ApplicationResult>;
+  recordOutcome(
+    applicationId: string,
+    userId: string,
+    outcome: ApplicationOutcome
+  ): Promise<ApplicationResult>;
+  rate(
+    applicationId: string,
+    raterId: string,
+    score: number,
+    comment: string | null
+  ): Promise<RatingResult>;
+  listRatings(applicationId: string, userId: string): Promise<RatingResult[]>;
 }
 
 interface ApplicationRow {
@@ -213,7 +253,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
 
       if (status === "offered") {
         const hired = await client.query(
-          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
+          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status IN ('hired', 'completed', 'no_show')",
           [current.job_id]
         );
         if (Number(hired.rows[0].count) >= Number(current.headcount)) {
@@ -312,7 +352,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
           throw new ApiError(409, "JOB_FULL", "This job has reached its hiring limit");
         }
         const hired = await client.query(
-          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
+          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status IN ('hired', 'completed', 'no_show')",
           [current.job_id]
         );
         if (Number(hired.rows[0].count) >= Number(current.headcount)) {
@@ -335,7 +375,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       );
       if (next === "hired") {
         const hired = await client.query(
-          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status = 'hired'",
+          "SELECT count(*)::integer AS count FROM applications WHERE job_id = $1 AND status IN ('hired', 'completed', 'no_show')",
           [current.job_id]
         );
         if (Number(hired.rows[0].count) >= Number(current.headcount)) {
@@ -385,7 +425,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
     if (row.worker_id !== userId && row.employer_id !== userId) {
       throw new ApiError(403, "CONTACT_FORBIDDEN", "You are not part of this hire");
     }
-    if (row.status !== "hired") {
+    if (row.status !== "hired" && row.status !== "completed") {
       // No phone before the worker accepts an offer ('hired' is only
       // reached through acceptance, apart from pre-offer-flow hires).
       throw new ApiError(409, "CONTACT_NOT_AVAILABLE", "Contact details are shared after the worker accepts the offer");
@@ -473,5 +513,157 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       throw new ApiError(404, "APPLICATION_NOT_FOUND", "Application not found");
     }
     throw new ApiError(409, "APPLICATION_NOT_WITHDRAWABLE", "This application can no longer be withdrawn");
+  }
+
+  async recordOutcome(
+    applicationId: string,
+    userId: string,
+    outcome: ApplicationOutcome
+  ): Promise<ApplicationResult> {
+    const client = await this.pool.connect();
+    let inTransaction = false;
+    try {
+      await client.query("BEGIN");
+      inTransaction = true;
+      const selected = await client.query(
+        `SELECT a.job_id, a.worker_id, a.status AS application_status,
+                j.employer_id
+         FROM applications a
+         JOIN jobs j ON j.id = a.job_id
+         WHERE a.id = $1 AND j.deleted_at IS NULL
+         FOR UPDATE OF a`,
+        [applicationId]
+      );
+      const current = selected.rows[0] as {
+        job_id: string; worker_id: string;
+        application_status: ApplicationStatus; employer_id: string;
+      } | undefined;
+      if (!current) throw new ApiError(404, "APPLICATION_NOT_FOUND", "Application not found");
+      const isEmployer = String(current.employer_id) === userId;
+      if (!isEmployer && String(current.worker_id) !== userId) {
+        throw new ApiError(403, "APPLICATION_NOT_OWNED", "You are not part of this hire");
+      }
+      if (!canRecordOutcome(current.application_status, outcome, isEmployer)) {
+        throw new ApiError(409, "INVALID_APPLICATION_TRANSITION",
+          outcome === "no_show" && !isEmployer
+            ? "Only the employer can mark a no-show"
+            : "Only a hired application can be completed or marked no-show");
+      }
+      const changed = await client.query(
+        `UPDATE applications
+         SET status = $2, updated_at = now(), outcome_at = now(), outcome_by = $3
+         WHERE id = $1
+         RETURNING id, job_id, status, created_at`,
+        [applicationId, outcome, userId]
+      );
+      await client.query(
+        `INSERT INTO application_events (application_id, actor_id, event)
+         VALUES ($1, $2, $3)`,
+        [applicationId, userId, outcome]
+      );
+      await client.query("COMMIT");
+      inTransaction = false;
+      return toApplication(changed.rows[0] as ApplicationRow);
+    } catch (error) {
+      if (inTransaction) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async rate(
+    applicationId: string,
+    raterId: string,
+    score: number,
+    comment: string | null
+  ): Promise<RatingResult> {
+    const client = await this.pool.connect();
+    let inTransaction = false;
+    try {
+      await client.query("BEGIN");
+      inTransaction = true;
+      const selected = await client.query(
+        `SELECT a.job_id, a.worker_id, a.status AS application_status,
+                j.employer_id
+         FROM applications a
+         JOIN jobs j ON j.id = a.job_id
+         WHERE a.id = $1 AND j.deleted_at IS NULL
+         FOR UPDATE OF a`,
+        [applicationId]
+      );
+      const current = selected.rows[0] as {
+        job_id: string; worker_id: string;
+        application_status: ApplicationStatus; employer_id: string;
+      } | undefined;
+      if (!current) throw new ApiError(404, "APPLICATION_NOT_FOUND", "Application not found");
+      const isEmployer = String(current.employer_id) === raterId;
+      if (!isEmployer && String(current.worker_id) !== raterId) {
+        throw new ApiError(403, "APPLICATION_NOT_OWNED", "You are not part of this hire");
+      }
+      if (!canRate(current.application_status)) {
+        throw new ApiError(409, "RATING_NOT_AVAILABLE", "Only completed work can be rated");
+      }
+      const rateeId = isEmployer ? String(current.worker_id) : String(current.employer_id);
+      const inserted = await client.query(
+        `INSERT INTO ratings (application_id, job_id, rater_id, ratee_id, score, comment)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (application_id, rater_id) DO NOTHING
+         RETURNING id, application_id, rater_id, ratee_id, score, comment, created_at`,
+        [applicationId, current.job_id, raterId, rateeId, score, comment]
+      );
+      if (!inserted.rows[0]) {
+        throw new ApiError(409, "ALREADY_RATED", "You have already rated this job");
+      }
+      // Keep the profile summary in step, atomically with the rating.
+      await client.query(
+        `UPDATE users
+         SET rating_avg = ROUND(
+               ((COALESCE(rating_avg, 0) * rating_count) + $2)::numeric
+               / (rating_count + 1), 2),
+             rating_count = rating_count + 1
+         WHERE id = $1`,
+        [rateeId, score]
+      );
+      await client.query(
+        `INSERT INTO application_events (application_id, actor_id, event)
+         VALUES ($1, $2, 'rated')`,
+        [applicationId, raterId]
+      );
+      await client.query("COMMIT");
+      inTransaction = false;
+      const row = inserted.rows[0] as RatingResult & { created_at: Date | string };
+      return { ...row, score: Number(row.score),
+        created_at: new Date(row.created_at).toISOString() };
+    } catch (error) {
+      if (inTransaction) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async listRatings(applicationId: string, userId: string): Promise<RatingResult[]> {
+    const party = await this.pool.query(
+      `SELECT a.worker_id, j.employer_id
+       FROM applications a JOIN jobs j ON j.id = a.job_id
+       WHERE a.id = $1 AND j.deleted_at IS NULL`,
+      [applicationId]
+    );
+    const row = party.rows[0] as { worker_id: string; employer_id: string } | undefined;
+    if (!row) throw new ApiError(404, "APPLICATION_NOT_FOUND", "Application not found");
+    if (String(row.worker_id) !== userId && String(row.employer_id) !== userId) {
+      throw new ApiError(403, "APPLICATION_NOT_OWNED", "You are not part of this hire");
+    }
+    const result = await this.pool.query(
+      `SELECT id, application_id, rater_id, ratee_id, score, comment, created_at
+       FROM ratings WHERE application_id = $1
+       ORDER BY created_at ASC, id ASC`,
+      [applicationId]
+    );
+    return (result.rows as Array<RatingResult & { created_at: Date | string }>).map((r) => ({
+      ...r, score: Number(r.score),
+      created_at: new Date(r.created_at).toISOString()
+    }));
   }
 }

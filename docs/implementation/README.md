@@ -8,35 +8,37 @@ OTP sign-in, FCM notifications, and payments only after hiring is proven
 This folder is the source of truth. `AGENTS.md` holds the working rules;
 each phase doc below is self-contained enough to execute from its issue.
 
-| Phase | Doc | Status (27 Dec 2026) | Evidence | Outcome |
+| Phase | Doc | Status (29 Dec 2026) | Evidence | Outcome |
 |---|---|---|---|---|
-| 0 | [phase-0-monorepo.md](phase-0-monorepo.md) | ~70% — in progress | root `/web` gone, PostGIS compose, API tests exist; API CI not on `main` yet | Clean monorepo, tooling, tests, CI |
-| 1 | [phase-1-backend.md](phase-1-backend.md) | ~85% — merged, finishing | PR #19 (`3e5b622`); CI/PostGIS proof + prod wiring pending, in progress | TypeScript API + Postgres/PostGIS |
-| 2 | [phase-2-auth.md](phase-2-auth.md) | merged; owner setup pending | PR #22 — WhatsApp OTP + rotating JWT sessions merged; real-send setup remains an owner step | WhatsApp OTP + JWT sessions |
-| 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | in progress | PR #31 adds apply/withdraw; current slice adds worker history and mobile wiring; employer job writes and hiring remain | Users, jobs, applications, hiring |
-| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | partial | PR #27 adds guest jobs and OTP; PR #33 wires apply/history/withdraw; the profile slice wires name/area; saved jobs and location discovery remain | Worker app: nearby feed, apply |
-| 5 | [phase-5-employer.md](phase-5-employer.md) | partial | mobile post-job, dashboard, my-jobs, applicant review/hire and close-post on v2 API; edit/repost, completion and ratings remain | Employer post/review/hire/rate |
-| 6 | [phase-6-launch.md](phase-6-launch.md) | ~5% — not started | Android APK workflow exists; signing suspect open | FCM, ratings polish, Play Store |
+| 0 | [phase-0-monorepo.md](phase-0-monorepo.md) | mostly done | monorepo, PostGIS compose, Android/static workflows, API tests; PostGIS integration still needs a test database in CI | Clean monorepo, tooling, tests, CI |
+| 1 | [phase-1-backend.md](phase-1-backend.md) | merged, live | PR #19; v2 deployed (#43-#45) with primary/fallback Postgres, migrations 0001-0007 | TypeScript API + Postgres/PostGIS |
+| 2 | [phase-2-auth.md](phase-2-auth.md) | merged; owner setup pending | PR #22 OTP/JWT, #34 passkeys/TOTP, #47 atomic OTP/refresh race fixes; real-send setup remains an owner step | WhatsApp OTP + JWT sessions |
+| 3 | [phase-3-core-domain.md](phase-3-core-domain.md) | in progress | applications, employer posting/review, offer/accept hiring (#54) merged; completion/no-show and ratings remain; profiles v1 merged (#55) | Users, jobs, applications, hiring |
+| 4 | [phase-4-flutter-worker.md](phase-4-flutter-worker.md) | partial | guest feed, OTP, profile, apply/history, accepted-offer contact merged; saved-jobs backend and location/distance filters remain | Worker app: nearby feed, apply |
+| 5 | [phase-5-employer.md](phase-5-employer.md) | partial | post-a-job (#46), web dashboards (#48), mobile employer dashboard/applicants (#49), offer/accept (#54); edit/repost, completion and ratings remain | Employer post/review/hire/rate |
+| 6 | [phase-6-launch.md](phase-6-launch.md) | early | Android APK workflow, SEO (#51-#53); in-app notifications, account deletion, FCM and Play Store remain | FCM, ratings polish, Play Store |
 
-Overall: roughly **35%** of the phase plan, weighted by phase size.
+Overall: roughly **55%** of the phase plan, weighted by phase size.
 Percentages are honest estimates from merged code, not metrics.
 Fixes and blockers: [backlog.md](backlog.md). GitHub issues #1-#10 are
 topic issues (landing, OTP, applications, profiles/search, security,
 tests/CI, Play policy, fake-job safety, location privacy, offline/
 a11y/i18n), not phase issues; phase docs cite the relevant ones.
 
-## Reality check (27 Dec 2026)
+## Reality check (29 Dec 2026)
 
-Built and merged: legacy JS/SQLite API still serving production;
-Vite + React website (PR #17) using the legacy API; v2 TypeScript API
-with PostGIS guest jobs (PR #19), OTP/JWT (PR #22), profile read/update
-(PR #26), and API boundary hardening (PR #28); Flutter UI extension
-(PR #27) with v2 guest jobs and OTP. Mobile profile name/area, application flows and employer dashboard/my-jobs/applicant review use the v2 API; saved jobs remain a local stub and employer edit/repost, completion and ratings are not built yet. In progress: Phase 1 CI and
-PostGIS proof, followed by separate v2 production cutover work; Phase 3
-core domain beyond worker applications. Phase 2 auth code is merged, while real
-WhatsApp sender setup remains an owner step. Known gaps are tracked in
-[backlog.md](backlog.md), including missing API CI, unverified PostGIS
-integration, Android signing secret handling, and mobile stubs.
+Built and merged through #55: v2 TypeScript API live with
+primary/fallback PostgreSQL/PostGIS, OTP/JWT auth with atomic race
+fixes, passkeys/TOTP, worker applications, employer posting/review,
+offer/accept hiring (contact only after an accepted offer; legacy API
+deleted), progressive profiles + report/block (#55, migration 0007),
+web landing + worker/employer dashboards + SEO, and the Flutter
+worker/employer flows above. Still missing: job
+completion/no-show and ratings, employer edit/repost, saved-jobs
+backend (local stub today), in-app notifications, messaging/earnings
+backends, account deletion, real WhatsApp OTP send (owner setup),
+FCM and Play Store launch. Known gaps are tracked in
+[backlog.md](backlog.md).
 
 Biggest product risk is not code: a location marketplace needs density.
 Launch in one city/area, seed employers before workers, and measure
@@ -91,7 +93,7 @@ hire, only to the two parties.
   with one-tap shortlist/hire. Same app, role switch — not a second app.
 - Website: discovery and trust. Guest browsing with search/categories/
   featured jobs (React, PR #17); sign in only to act. No sign-up wall.
-  Dashboard iteration pending owner approval.
+  Dashboards merged (#48); messaging/notifications/earnings still unavailable and labelled.
 - API: predictable REST, snake_case fields, ISO-8601 UTC times, money in
   paise, stable error codes clients can map to localised messages.
 - Every screen ships loading, empty and error states. Empty nearby feed
@@ -100,7 +102,7 @@ hire, only to the two parties.
 ## Decisions (recommended defaults; record changes in docs/)
 
 1. One app with worker/employer role switch — yes.
-2. Web rebuilt in React (PR #17), not frozen; dashboards pending approval.
+2. Web rebuilt in React (PR #17); dashboards merged (#48).
 3. Replace SQLite MVP in Phase 1, keep routes compatible where sane — yes.
 4. Launch geography: one city/area first (owner to choose which).
 5. OTP provider: Meta WhatsApp Cloud API direct; no Twilio/Firebase Auth.

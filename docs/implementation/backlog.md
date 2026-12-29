@@ -1,100 +1,60 @@
 # Fixes and backlog
 
-Status as of 27 Dec 2026. Phase status lives in
-[README.md](README.md). Items are ordered by unblocking value.
-"Owner" = Sujith's step; everything else is agent-ready.
+Status as of 29 Dec 2026 (PRs through #55 merged). Phase status lives in [README.md](README.md). Items are ordered
+by unblocking value. "Owner" = Sujith's step; everything else is
+agent-ready.
 
-## Blockers
+## Done since the 27 Dec backlog
 
-1. **API CI workflow not on `main`** (issue #6). The ready workflow
-   `.github/workflows/api-ci.yml` (PostGIS service, lint, typecheck,
-   migrate, seed, test) could not be pushed through the GitHub
-   integration: `403 Resource not accessible by integration` — the
-   integration lacks workflows permission. Owner options: grant the
-   GitHub app workflows permission, or add the file manually from this
-   branch. Until then CI does not run on API PRs.
-2. **PostGIS integration proof** (issue #6). Integration tests
-   (migrations apply, GiST index exists, nearby inside/outside radius
-   + ordering) skip without `TEST_DATABASE_URL`. They pass or fail
-   for real only once item 1 lands (CI service) or someone runs them
-   against local compose Postgres.
-3. **`npm audit` not run.** The build machine's registry policy
-   returns 403 for the audit endpoint (tried 27 Dec 2026). Run
-   `cd services/api && npm audit` on a normal network, or add audit
-   to CI once item 1 lands. Do not claim a clean audit until then.
+- API CI / workflow config and v2 production deploy landed (#42-#45);
+  v2 runs on primary/fallback PostgreSQL (`DATABASE_URL` /
+  `DATABASE_URL_FALLBACK` — generic wording only on public surfaces).
+- Mobile post-a-job wiring (#46), atomic OTP/refresh race fixes with
+  concurrency tests (#47), web worker/employer dashboards (#48),
+  mobile employer dashboard/applicants (#49), landing/SEO (#51-#53).
+- Safety patch (#54): offer/accept hiring, contact reveal only after
+  an accepted offer, legacy API deleted, location privacy tightened.
+  Migration 0006 is the offer flow, 0007 profiles/report/block (#55) —
+  number new migrations after 0007.
 
-## In progress elsewhere
+## Next slices (dependency order)
 
-4. **Phase 1 finish + Phase 3 core domain.** Phase 2 OTP/JWT code is
-   merged (PR #22), and the first Phase 3 profile read/update slice is
-   merged (PR #26). Next API work is jobs and applications, with additive
-   migrations and real PostGIS integration proof. The legacy API keeps
-   serving production until v2 cutover parity is proven.
-5. **WhatsApp OTP real-send setup** (owner step, issue #2). Template
-   `part_timers_otp` is approved/active; a real send still needs the
-   test recipient / permanent token setup in Meta and env vars set
-   where the API runs. Secrets are the owner's to create — never
-   commit them.
+1. **Completion + ratings** (Phase 3/5): completed/no-show outcomes for
+   accepted offers, both-side ratings, rating summaries on profiles.
+2. **Employer edit/repost** (Phase 5): edit a live post, repost a
+   closed/filled one; mobile + web wiring (UI currently says
+   "not available yet").
+3. **Saved-jobs backend** (Phase 4): replace the local-only saved set
+   with persisted saved jobs; mobile + web.
+4. **In-app notifications** (Phase 6): notification rows + list/read
+   endpoints and clients; FCM push later (owner secrets).
+5. **Account deletion + hardening** (Phase 6): self-serve deletion,
+   report review tooling (reports land via #55, still open rows), block enforcement in
+   job feed/search.
+6. **Messaging / earnings backends**: still labelled stubs; build only
+   after the hiring loop above is proven.
 
-## Known defects and leftovers
+## Owner steps
 
-6. **Android signing suspect.** `.github/workflows/android.yml`
-   checks `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` but not
-   `KEY_PASSWORD`, then writes `keyPassword=$KEY_PASSWORD`. If that
-   secret is unset, signing fails without naming the cause. Fix:
-   fall back to `KEYSTORE_PASSWORD` when `KEY_PASSWORD` is empty
-   (workflow edit — needs item 1's permission or a manual edit;
-   secrets themselves are the owner's).
-7. **PR #11 review leftovers.** (a) An expired/revoked legacy token
-   can skip the public landing for the old login screen — verify on
-   the React site and fix the token check. (b) Public
-   `GET /api/jobs/public` still lacks tests proving it is
-   unauthenticated and exposes only safe fields. (OTP intent loss,
-   the third finding, was addressed in the React build.)
-8. **Labelled stubs with no backend yet:** messaging, notifications,
-   earnings (web + mobile placeholders), testimonials placeholder.
-   Sample/mock data must stay clearly labelled; no phone numbers for
-   guests, ever. Real versions land in Phases 3/6, not as fake UI.
+- Real WhatsApp OTP send: template `part_timers_otp` is approved/active;
+  a real send needs the test recipient / permanent token setup and env
+  vars where the API runs. Secrets are the owner's — never commit them.
+- Passkey setup: release keystore fingerprint for `assetlinks.json`,
+  `TOTP_ENCRYPTION_KEY` / WebAuthn env, domain purchase later
+  (existing passkeys then need re-registering).
+- Device checks: token-refresh (sign in, wait 16 min, apply), full
+  passkey ceremony, low-end Android performance.
+- Decisions: launch city/area, employer verification level, who pays
+  later, support/ops owner, Play Store developer account readiness.
+- Employer seeing applicant phone numbers needs a policy confirmation;
+  contact currently flows only through the accepted-offer path (#54).
 
-## V2 production wiring / cutover checklist
+## Known gaps
 
-- [ ] API CI green on `main`, including PostGIS integration tests
-- [ ] Managed PostgreSQL/PostGIS provisioned; `DATABASE_URL` set as a
-      secret where the v2 API runs; migrations applied there
-- [ ] Parity check: guest jobs, OTP, worker apply/history, and employer post/review flows against v2
-- [ ] Web/mobile pointed at `/api/v1` behind a flag, legacy fallback
-- [ ] Health/uptime check on `/api/v1/health`; logs PII-free verified
-- [ ] Cutover PR separate from feature PRs; rollback = flag off
-- [ ] Legacy SQLite data migration plan (users/jobs) or explicit
-      fresh-start decision recorded in `docs/decisions.md`
-
-## Owner decisions needed
-
-- Grant GitHub app workflows permission, or add `api-ci.yml` manually
-- Launch city/area (one area first — liquidity over coverage)
-- Employer verification level at launch (issue #8)
-- Who pays later: commission vs subscription (payments stay deferred)
-- Support/ops owner for disputes and no-shows
-- Play Store developer account readiness (issue #7)
-
-## Ready-to-paste prompts
-
-Phase 3 next slice (with a working PostGIS test database):
-
-```text
-Read AGENTS.md and docs/implementation/phase-3-core-domain.md.
-Continue v2 Phase 3 in small slices: authenticated worker apply and
-withdraw with an additive applications migration, then employer job
-posting and review transitions. Use real PostGIS integration tests for
-database work. Keep the legacy API untouched. Report what is built,
-stubbed, and verified.
-```
-
-CI/audit hardening (after workflows permission):
-
-```text
-Add .github/workflows/api-ci.yml from the docs-fixes-pass branch,
-confirm CI runs lint/typecheck/migrate/seed/test with the PostGIS
-service on a PR, fix what it finds, and add an npm audit step.
-Report the CI run link and audit result honestly.
-```
+- PostGIS integration tests skip without `TEST_DATABASE_URL`; run them
+  against local compose Postgres or a CI service database for proof.
+- Icon buttons missing screen-reader labels; orange-on-white contrast
+  weak for small text; Hindi option does nothing yet; location/distance
+  filters and paging are the biggest Phase 4 gap.
+- `npm audit` result not recorded; run it on a normal network and note
+  the result here instead of claiming a clean audit.
