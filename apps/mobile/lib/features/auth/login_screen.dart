@@ -78,7 +78,20 @@ class _State extends ConsumerState<OtpLoginScreen> {
   @override
   Widget build(BuildContext context) {
     final entering = sentTo == null;
-    return Scaffold(
+    return PopScope(
+      canPop: entering && !busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || busy) return;
+        // Code step: back returns to phone entry, not out of sign-in.
+        setState(() {
+          sentTo = null;
+          error = null;
+          code.clear();
+          timer?.cancel();
+          cooldown = 0;
+        });
+      },
+      child: Scaffold(
       appBar: AppBar(title: const Text(_S.title)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (!entering) Text('Code sent to $sentTo'),
@@ -106,6 +119,7 @@ class _State extends ConsumerState<OtpLoginScreen> {
           ),
         ],
       ]),
+      ),
     );
   }
 }

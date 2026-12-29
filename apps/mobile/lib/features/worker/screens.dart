@@ -8,6 +8,7 @@ import 'profile.dart';
 import 'applications.dart';
 import '../jobs/screens.dart' show JobCard;
 import '../stub/stub_data.dart';
+import '../shell_tab.dart';
 
 /// Profile setup persists display name and general area in the v2 API.
 class ProfileSetupScreen extends ConsumerStatefulWidget {
@@ -206,7 +207,14 @@ class ApplicationsScreen extends ConsumerWidget {
                 title: 'No applications yet',
                 text: 'Jobs you apply to will appear here with their status.',
                 action: 'Browse jobs',
-                onAction: () => context.go('/'),
+                onAction: () {
+                  ref.read(shellTabProvider.notifier).state = 1;
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/');
+                  }
+                },
               )
             : ListView(
                 padding: const EdgeInsets.all(16),
@@ -336,7 +344,14 @@ class SavedJobsScreen extends ConsumerWidget {
               title: 'Nothing saved yet',
               text: 'Tap the bookmark on a job to keep it here.',
               action: 'Browse jobs',
-              onAction: () => context.go('/'),
+              onAction: () {
+                  ref.read(shellTabProvider.notifier).state = 1;
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/');
+                  }
+                },
             )
           : jobs.when(
               loading: () => const Center(child: CircularProgressIndicator()),
