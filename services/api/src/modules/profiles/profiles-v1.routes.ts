@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router, type Response } from "express";
 import { z } from "zod";
 import { ApiError } from "../../errors";
 import { requireAuth } from "../auth/auth.middleware";
@@ -6,6 +6,7 @@ import {
   LANGUAGES, SLOTS, WORK_CATEGORIES, employerPostReady, workerApplyReady,
   type EmployerProfileRecord, type ProfilesV1Repository, type WorkerProfileRecord
 } from "./profiles-v1.repository";
+import { cleanPhoto, MAX_PHOTO_BYTES, type PhotoKind } from "./photo";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const nullableText = (max: number) => text(max).nullable().default(null);
@@ -82,6 +83,13 @@ const idParams = z.object({ id: z.string().uuid() });
 const firstName = (name: string | null): string | null =>
   name?.trim().split(/\s+/)[0] || null;
 
+/** Cache-busting relative URL, or null when no photo (initials fallback). */
+export const photoUrl = (
+  kind: PhotoKind, userId: string, updatedAt: string | null | undefined
+): string | null => updatedAt
+  ? `/api/v1/${kind === "worker" ? "workers" : "employers"}/${userId}/photo?v=${Date.parse(updatedAt)}`
+  : null;
+
 /** Own worker profile: everything the owner entered, never phone. */
 export function ownWorkerProfile(p: WorkerProfileRecord) {
   return {
@@ -92,6 +100,7 @@ export function ownWorkerProfile(p: WorkerProfileRecord) {
     education: p.education, expected_daily_pay_paise: p.expected_daily_pay_paise,
     has_two_wheeler: p.has_two_wheeler, has_smartphone: p.has_smartphone,
     has_driving_licence: p.has_driving_licence, availability: p.availability,
+    photo_url: photoUrl("worker", p.user_id, p.photo_updated_at),
     apply_ready: workerApplyReady(p)
   };
 }
@@ -122,7 +131,8 @@ export function publicWorkerProfile(p: WorkerProfileRecord) {
         p.categories.includes("driving")
     },
     rating_avg: p.rating_avg ?? null,
-    rating_count: p.rating_count ?? 0
+    rating_count: p.rating_count ?? 0,
+    photo_url: photoUrl("worker", p.user_id, p.photo_updated_at)
   };
 }
 
@@ -133,6 +143,7 @@ export function ownEmployerProfile(p: EmployerProfileRecord) {
     business_category: p.business_category, locality: p.locality,
     contact_person_name: p.contact_person_name, about: p.about,
     safety_declaration: p.safety_declaration_at != null,
+    photo_url: photoUrl("employer", p.user_id, p.photo_updated_at),
     post_ready: employerPostReady(p)
   };
 }
@@ -149,7 +160,8 @@ export function publicEmployerProfile(p: EmployerProfileRecord) {
     about: p.about,
     safety_declared: p.safety_declaration_at != null,
     rating_avg: p.rating_avg ?? null,
-    rating_count: p.rating_count ?? 0
+    rating_count: p.rating_count ?? 0,
+    photo_url: photoUrl("employer", p.user_id, p.photo_updated_at)
   };
 }
 
@@ -272,6 +284,54 @@ export function profilesV1Router(
   router.get("/me/blocks", auth, async (req, res, next) => {
     try {
       res.json({ data: await repo().listBlocks(req.auth!.userId) });
+    } catch (error) { next(error); }
+  });
+
+  // --- Profile photos -------------------------------------------------
+  // Upload/change: raw image bytes (JPEG/PNG/WebP, <= 2 MB). Metadata
+  // is stripped server-side; replacing overwrites the single stored row.
+  const upload = express.raw({ type: ["image/jpeg", "image/png", "image/webp"],
+    limit: MAX_PHOTO_BYTES });
+  const sendPhoto = (res: Response, photo: { contentType: string; data: Buffer }) => {
+    res.setHeader("Content-Type", photo.contentType);
+    res.setHeader("Cache-Control", "private, max-age=86400");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(photo.data);
+  };
+  for (const kind of ["worker", "employer"] as const) {
+    router.put(`/me/${kind}-profile/photo`, auth, upload, async (req, res, next) => {
+      try {
+        const photo = cleanPhoto(req.body as Buffer);
+        const { updated_at } = await repo().putPhoto(req.auth!.userId, kind, photo);
+        res.json({ data: { photo_url: photoUrl(kind, req.auth!.userId, updated_at) } });
+      } catch (error) { next(error); }
+    });
+    router.delete(`/me/${kind}-profile/photo`, auth, async (req, res, next) => {
+      try {
+        await repo().deletePhoto(req.auth!.userId, kind);
+        res.json({ data: { photo_url: null } });
+      } catch (error) { next(error); }
+    });
+  }
+  // Worker photo: self or an employer they applied to. Never public.
+  router.get("/workers/:id/photo", auth, async (req, res, next) => {
+    try {
+      const { id } = idParams.parse(req.params);
+      if (!await repo().canViewWorkerPhoto(req.auth!.userId, id)) {
+        throw new ApiError(404, "PHOTO_NOT_FOUND", "Photo not found");
+      }
+      const photo = await repo().getPhoto(id, "worker");
+      if (!photo) throw new ApiError(404, "PHOTO_NOT_FOUND", "Photo not found");
+      sendPhoto(res, photo);
+    } catch (error) { next(error); }
+  });
+  // Employer/premises photo: public, like the employer profile itself.
+  router.get("/employers/:id/photo", async (req, res, next) => {
+    try {
+      const { id } = idParams.parse(req.params);
+      const photo = await repo().getPhoto(id, "employer");
+      if (!photo) throw new ApiError(404, "PHOTO_NOT_FOUND", "Photo not found");
+      sendPhoto(res, photo);
     } catch (error) { next(error); }
   });
 

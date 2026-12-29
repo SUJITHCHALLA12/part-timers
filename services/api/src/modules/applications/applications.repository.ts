@@ -77,6 +77,7 @@ export interface EmployerApplicantResult {
   created_at: string;
   worker_name: string | null;
   worker_area: string | null;
+  worker_photo_url: string | null;
 }
 
 export interface RatingResult {
@@ -188,10 +189,12 @@ export class PgApplicationsRepository implements ApplicationsRepository {
     }
 
     const result = await this.pool.query(
-      `SELECT a.id, a.status, a.created_at,
-              u.display_name AS worker_name, u.area AS worker_area
+      `SELECT a.id, a.status, a.created_at, a.worker_id,
+              u.display_name AS worker_name, u.area AS worker_area,
+              pp.updated_at AS photo_updated_at
        FROM applications a
        JOIN users u ON u.id = a.worker_id
+       LEFT JOIN profile_photos pp ON pp.user_id = a.worker_id AND pp.kind = 'worker'
        WHERE a.job_id = $1
        ORDER BY a.created_at ASC, a.id ASC`,
       [jobId]
@@ -202,12 +205,17 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       created_at: Date | string;
       worker_name: string | null;
       worker_area: string | null;
+      worker_id: string;
+      photo_updated_at: Date | string | null;
     }>).map((row) => ({
       id: row.id,
       status: row.status,
       created_at: new Date(row.created_at).toISOString(),
       worker_name: row.worker_name,
-      worker_area: row.worker_area
+      worker_area: row.worker_area,
+      worker_photo_url: row.photo_updated_at
+        ? `/api/v1/workers/${row.worker_id}/photo?v=${new Date(row.photo_updated_at).getTime()}`
+        : null
     }));
   }
 

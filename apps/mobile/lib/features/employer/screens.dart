@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../applications/contact.dart';
 import '../auth/session.dart';
-import '../profiles/screens.dart' show employerPostReady;
+import '../profiles/screens.dart' show PhotoAvatar, employerPostReady;
 import '../stub/stub_data.dart' show StateBlock;
 import 'data.dart';
 
@@ -718,7 +718,8 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
     final busy = _busy.contains(applicant.id);
     return Card(
       child: ListTile(
-        leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+        leading: PhotoAvatar(photoUrl: applicant.workerPhotoUrl,
+            name: applicant.workerName, radius: 20),
         title: Text(applicant.displayName),
         subtitle: Text(
           '${applicant.displayArea} · ${applicant.statusLabel}\n'

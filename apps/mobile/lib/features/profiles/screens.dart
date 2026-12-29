@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
@@ -69,6 +72,132 @@ Widget _errorBox(BuildContext context, Object error, VoidCallback retry) =>
     );
 
 /// Quick start: name, intent, 18+ confirm, language, area. Nothing more.
+String _initials(String? name) {
+  final parts = (name ?? '').trim().split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty).take(2);
+  final letters = parts.map((w) => w[0].toUpperCase()).join();
+  return letters.isEmpty ? '?' : letters;
+}
+
+/// Photo when set, initials otherwise. Worker photos load with auth.
+class PhotoAvatar extends ConsumerWidget {
+  const PhotoAvatar({super.key, required this.photoUrl, this.name, this.radius = 28});
+  final String? photoUrl;
+  final String? name;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final fallback = CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFFE6F4EC),
+      child: Text(_initials(name),
+          style: const TextStyle(color: Color(0xFF025C30),
+              fontWeight: FontWeight.w700)),
+    );
+    if (photoUrl == null) return fallback;
+    return FutureBuilder<Uint8List?>(
+      future: ref.read(sessionProvider.notifier).photoBytes(photoUrl!),
+      builder: (context, snap) {
+        final bytes = snap.data;
+        if (bytes == null) return fallback;
+        return CircleAvatar(radius: radius,
+            backgroundImage: MemoryImage(bytes));
+      },
+    );
+  }
+}
+
+/// Add / change / remove own profile photo. Optional, never a gate.
+class PhotoEditor extends ConsumerStatefulWidget {
+  const PhotoEditor({super.key, required this.kind, this.photoUrl,
+      this.name, required this.hint});
+  final String kind; // worker | employer
+  final String? photoUrl;
+  final String? name;
+  final String hint;
+
+  @override
+  ConsumerState<PhotoEditor> createState() => _PhotoEditorState();
+}
+
+class _PhotoEditorState extends ConsumerState<PhotoEditor> {
+  String? url;
+  bool busy = false;
+  String? error;
+
+  @override
+  void initState() { super.initState(); url = widget.photoUrl; }
+
+  Future<void> _pick(ImageSource source) async {
+    final picked = await ImagePicker().pickImage(source: source,
+        maxWidth: 1024, maxHeight: 1024, imageQuality: 85);
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 2 * 1024 * 1024) {
+      setState(() => error = 'Photo must be 2 MB or smaller.');
+      return;
+    }
+    final lower = picked.name.toLowerCase();
+    final type = lower.endsWith('.png')
+        ? 'image/png'
+        : lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    setState(() { busy = true; error = null; });
+    try {
+      final res = await ref.read(sessionProvider.notifier).putBytesAuthed(
+          '/api/v1/me/${widget.kind}-profile/photo', bytes, type);
+      final data = res.data?['data'];
+      setState(() => url = data is Map ? data['photo_url'] as String? : url);
+    } catch (e) {
+      setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _remove() async {
+    setState(() { busy = true; error = null; });
+    try {
+      await ref.read(sessionProvider.notifier)
+          .deleteAuthed('/api/v1/me/${widget.kind}-profile/photo');
+      setState(() => url = null);
+    } catch (e) {
+      setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PhotoAvatar(photoUrl: url, name: widget.name, radius: 36),
+          const SizedBox(height: 8),
+          Text(widget.hint),
+          if (error != null)
+            Text(error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          Wrap(spacing: 8, children: [
+            OutlinedButton(
+              onPressed: busy ? null : () => _pick(ImageSource.gallery),
+              child: Text(url == null ? 'Add photo' : 'Change photo'),
+            ),
+            OutlinedButton(
+              onPressed: busy ? null : () => _pick(ImageSource.camera),
+              child: const Text('Take photo'),
+            ),
+            if (url != null)
+              TextButton(
+                onPressed: busy ? null : _remove,
+                child: Text(busy ? 'Working…' : 'Remove photo'),
+              ),
+          ]),
+        ],
+      );
+}
+
+
 class QuickStartScreen extends ConsumerStatefulWidget {
   const QuickStartScreen({super.key});
   @override
@@ -495,8 +624,14 @@ class _WorkerProfileState extends ConsumerState<WorkerProfileScreen> {
               const Text('Employers see your first name, area and work details '
                   'only. Your phone number is shared only after a hire is confirmed.'),
               const SizedBox(height: 8),
-              const Text('Photo is optional and never needed to apply. '
-                  'Photo upload is coming soon — nothing to upload yet.'),
+              PhotoEditor(
+                kind: 'worker',
+                photoUrl: snap.data?['photo_url'] as String?,
+                name: name.text,
+                hint: 'Photo is optional and never needed to apply. Only '
+                    'employers you apply to can see it. Location data is '
+                    'removed from the photo.',
+              ),
               const SizedBox(height: 16),
               TextField(controller: name,
                   decoration: const InputDecoration(labelText: 'Your name')),
@@ -679,6 +814,14 @@ class _EmployerProfileState extends ConsumerState<EmployerProfileScreen> {
             return ListView(padding: const EdgeInsets.all(16), children: [
               const Text('Workers see your public name and locality. '
                   'Your phone number is shared only after a hire is confirmed.'),
+              const SizedBox(height: 12),
+              PhotoEditor(
+                kind: 'employer',
+                photoUrl: snap.data?['photo_url'] as String?,
+                name: publicName.text,
+                hint: 'Optional shop or premises photo. Workers can see it '
+                    'on your public profile. Location data is removed.',
+              ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 initialValue: employerType,
@@ -878,6 +1021,9 @@ class PublicWorkerProfileScreen extends ConsumerWidget {
             final p = snap.data ?? {};
             final badges = p['badges'] is Map ? p['badges'] as Map : {};
             return ListView(padding: const EdgeInsets.all(16), children: [
+              PhotoAvatar(photoUrl: p['photo_url'] as String?,
+                  name: p['first_name'] as String?, radius: 36),
+              const SizedBox(height: 12),
               Text(
                 '${p['first_name'] ?? 'Worker'}'
                 '${p['locality'] == null ? '' : ' · ${p['locality']}'}',
@@ -942,6 +1088,9 @@ class PublicEmployerProfileScreen extends ConsumerWidget {
               'business': 'Business', 'event': 'Event',
             };
             return ListView(padding: const EdgeInsets.all(16), children: [
+              PhotoAvatar(photoUrl: p['photo_url'] as String?,
+                  name: p['public_name'] as String?, radius: 36),
+              const SizedBox(height: 12),
               Text(
                 '${p['public_name'] ?? 'Employer'}'
                 '${p['locality'] == null ? '' : ' · ${p['locality']}'}',

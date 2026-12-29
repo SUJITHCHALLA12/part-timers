@@ -151,3 +151,30 @@ export const blockUser = async (userId) =>
 export const unblockUser = async (userId) =>
   (await authed(`/api/v1/blocks/${userId}`, { method: 'DELETE' })).data;
 export const fetchBlocks = async () => (await authed('/api/v1/me/blocks')).data ?? [];
+
+/** Upload/change a profile photo (raw image bytes, max 2 MB). */
+export async function uploadProfilePhoto(kind, file) {
+  const send = (token) => fetch(`${BASE}/api/v1/me/${kind}-profile/photo`, {
+    method: 'PUT',
+    headers: { 'Content-Type': file.type, Authorization: `Bearer ${token}` },
+    body: file,
+  });
+  let res = await send(getAccessToken());
+  if (res.status === 401 && localStorage.getItem(REFRESH)) {
+    await refreshSession();
+    res = await send(getAccessToken());
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error?.message || 'Photo upload failed. Please try again.');
+  return data.data;
+}
+export const removeProfilePhoto = async (kind) =>
+  (await authed(`/api/v1/me/${kind}-profile/photo`, { method: 'DELETE' })).data;
+/** Photo bytes need the auth header (worker photos are not public). */
+export async function fetchPhotoObjectUrl(photoUrl) {
+  const res = await fetch(`${BASE}${photoUrl}`, {
+    headers: { Authorization: `Bearer ${getAccessToken()}` },
+  });
+  if (!res.ok) return null;
+  return URL.createObjectURL(await res.blob());
+}

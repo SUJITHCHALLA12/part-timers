@@ -1,9 +1,9 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import {
   blockUser, fetchApplicantProfile, fetchBlocks, fetchEmployerProfile,
-  fetchPublicEmployer, fetchQuickStart, fetchWorkerProfile, reportUser,
-  saveAvailability, saveEmployerProfile, saveQuickStart, saveWorkerProfile,
-  unblockUser,
+  fetchPhotoObjectUrl, fetchPublicEmployer, fetchQuickStart, fetchWorkerProfile,
+  removeProfilePhoto, reportUser, saveAvailability, saveEmployerProfile,
+  saveQuickStart, saveWorkerProfile, unblockUser, uploadProfilePhoto,
 } from '../api.js';
 
 export const WORK_CATEGORIES = [
@@ -47,6 +47,67 @@ function LoadState({ state, children }) {
     <div className="card"><p>{state.error}</p>
       <button onClick={state.reload}>Retry</button></div>);
   return children(state.data);
+}
+
+const initials = (name) => (name || '?').trim().split(/\s+/)
+  .slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
+
+/** Photo when set, initials otherwise. Worker photos need auth to load. */
+export function Avatar({ photoUrl, name, size = 56 }) {
+  const [src, setSrc] = useState(null);
+  useEffect(() => {
+    let live = true; let url = null;
+    if (photoUrl) {
+      fetchPhotoObjectUrl(photoUrl).then((u) => {
+        if (live) { url = u; setSrc(u); } else if (u) URL.revokeObjectURL(u);
+      }).catch(() => {});
+    } else setSrc(null);
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [photoUrl]);
+  const style = { width: size, height: size, borderRadius: '50%',
+    objectFit: 'cover', display: 'inline-flex', alignItems: 'center',
+    justifyContent: 'center', background: '#E6F4EC', color: '#025C30',
+    fontWeight: 700, flexShrink: 0 };
+  return src
+    ? <img src={src} alt={name ? `Photo of ${name}` : 'Profile photo'} style={style} />
+    : <span aria-hidden="true" style={style}>{initials(name)}</span>;
+}
+
+/** Add / change / remove own profile photo. Optional, never a gate. */
+export function PhotoEditor({ kind, photoUrl, name, hint }) {
+  const [url, setUrl] = useState(photoUrl ?? null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { setUrl(photoUrl ?? null); }, [photoUrl]);
+  async function onFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) return setError('Photo must be 2 MB or smaller.');
+    setBusy(true); setError('');
+    try { setUrl((await uploadProfilePhoto(kind, file)).photo_url); }
+    catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  async function onRemove() {
+    setBusy(true); setError('');
+    try { await removeProfilePhoto(kind); setUrl(null); }
+    catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  return (
+    <div>
+      <Avatar photoUrl={url} name={name} size={72} />
+      <p>{hint}</p>
+      {error && <p role="alert">{error}</p>}
+      <label>{url ? 'Change photo' : 'Add photo'} (JPEG, PNG or WebP, up to 2 MB)
+        <input type="file" accept="image/jpeg,image/png,image/webp"
+          disabled={busy} onChange={onFile} />
+      </label>
+      {url && (
+        <button type="button" disabled={busy} onClick={onRemove}>
+          {busy ? 'Working…' : 'Remove photo'}</button>
+      )}
+    </div>
+  );
 }
 
 function Chips({ options, value, onChange, max }) {
@@ -255,8 +316,9 @@ export function WorkerProfileForm({ gate = false, onDone }) {
         <h3>{gate ? 'Before you apply' : 'Your worker profile'}</h3>
         <p>Employers see your first name, area and work details only.
           Your phone number is shared only after a hire is confirmed.</p>
-        <p>Photo is optional and never needed to apply. Photo upload is
-          coming soon — there is nothing to upload yet.</p>
+        <PhotoEditor kind="worker" photoUrl={existing.data?.photo_url}
+          name={form.display_name}
+          hint="Photo is optional and never needed to apply. Only employers you apply to can see it. Location data is removed from the photo." />
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         <label>Your name<input value={form.display_name} onChange={set('display_name')} /></label>
@@ -364,6 +426,9 @@ export function EmployerProfileForm({ gate = false, onDone }) {
       <h3>{gate ? 'Before you post' : 'Your employer profile'}</h3>
       <p>Workers see your public name and locality. Your phone number is
         shared only after a hire is confirmed.</p>
+      <PhotoEditor kind="employer" photoUrl={existing.data?.photo_url}
+        name={form.public_name}
+        hint="Optional shop or premises photo. Workers can see it on your public profile. Location data is removed from the photo." />
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       <label>Who is hiring?
@@ -479,6 +544,7 @@ export function PublicWorkerProfile({ applicationId }) {
   return (
     <LoadState state={state}>{(p) => p && (
       <article className="card">
+        <Avatar photoUrl={p.photo_url} name={p.first_name} />
         <h3>{p.first_name || 'Worker'}{p.locality ? ` · ${p.locality}` : ''}</h3>
         <p>Phone number is shared only after a hire is confirmed.</p>
         {p.about && <p>{p.about}</p>}
@@ -511,6 +577,7 @@ export function PublicEmployerProfile({ employerId }) {
   return (
     <LoadState state={state}>{(p) => p && (
       <article className="card">
+        <Avatar photoUrl={p.photo_url} name={p.public_name} />
         <h3>{p.public_name}{p.locality ? ` · ${p.locality}` : ''}</h3>
         <p>{label([['individual', 'Individual'], ['household', 'Household'],
           ['business', 'Business'], ['event', 'Event']], p.employer_type)}

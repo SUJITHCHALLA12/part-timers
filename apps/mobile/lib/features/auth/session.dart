@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -127,6 +129,28 @@ class Session extends AsyncNotifier<User?> {
 
   Future<Response<T>> deleteAuthed<T>(String path) =>
       requestAuthed((options) => _dio.delete<T>(path, options: options));
+
+  /// Upload raw image bytes (profile photo); content type from the file.
+  Future<Response<Map<String, dynamic>>> putBytesAuthed(
+          String path, Uint8List bytes, String contentType) =>
+      requestAuthed((options) => _dio.put<Map<String, dynamic>>(path,
+          data: Stream.fromIterable([bytes]),
+          options: options.copyWith(
+            contentType: contentType,
+            headers: {...?options.headers, Headers.contentLengthHeader: bytes.length},
+          )));
+
+  /// Photo bytes (worker photos need auth). Null when none/unavailable.
+  Future<Uint8List?> photoBytes(String photoUrl) async {
+    try {
+      final res = await requestAuthed((options) => _dio.get<List<int>>(
+          photoUrl,
+          options: options.copyWith(responseType: ResponseType.bytes)));
+      return res.data == null ? null : Uint8List.fromList(res.data!);
+    } on DioException {
+      return null;
+    }
+  }
 
   void updateDisplayName(String name) {
     final current = state.valueOrNull;
