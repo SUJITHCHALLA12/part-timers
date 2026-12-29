@@ -402,7 +402,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       `SELECT a.worker_id, a.status, j.employer_id, j.area,
               ST_Y(j.location::geometry) AS lat,
               ST_X(j.location::geometry) AS lng,
-              employer.phone_e164 AS employer_phone,
+              employer.phone_e164 AS employer_phone, employer.deleted_at AS employer_deleted_at, worker.deleted_at AS worker_deleted_at,
               worker.phone_e164 AS worker_phone
        FROM applications a
        JOIN jobs j ON j.id = a.job_id
@@ -420,8 +420,13 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       lng: number;
       employer_phone: string;
       worker_phone: string;
+      employer_deleted_at: Date | string | null;
+      worker_deleted_at: Date | string | null;
     } | undefined;
     if (!row) throw new ApiError(404, "APPLICATION_NOT_FOUND", "Application not found");
+    if (row.employer_deleted_at || row.worker_deleted_at) {
+      throw new ApiError(409, "CONTACT_NOT_AVAILABLE", "This account has been deleted");
+    }
     if (row.worker_id !== userId && row.employer_id !== userId) {
       throw new ApiError(403, "CONTACT_FORBIDDEN", "You are not part of this hire");
     }
