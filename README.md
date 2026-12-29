@@ -38,14 +38,14 @@ In short: if the job needs a person to physically be there, Part-Timers is the p
 
 ## Current code
 
-Status at 27 Dec 2026 (PRs #16-#19 merged):
+Status at 29 Dec 2026 (PRs through #55 merged):
 
 | Part | Built | Stubbed / planned |
 |---|---|---|
 | Legacy API | Deleted (it exposed phone numbers); non-v1 `/api/*` returns 404 | — |
-| Web (`apps/web`) | React + Vite landing, `account.html` signed-in app | Full pre/post-login dashboards; testimonials placeholder |
-| Mobile (`apps/mobile`) | Flutter screens wired to the v2 API, OTP login, signed APK workflow | Earnings/messages placeholders |
-| v2 API (`services/api/src/`) | TypeScript Express, PostgreSQL/PostGIS, health + guest jobs, Jest tests | Not production-wired; auth and core domain are Phases 2-3 |
+| Web (`apps/web`) | React + Vite landing, worker/employer dashboards (#48), SEO (#51-#53) | Testimonials placeholder; messages/notifications/earnings not available |
+| Mobile (`apps/mobile`) | Flutter screens on v2 API: OTP, apply/history, post-a-job (#46), employer dashboard/applicants (#49), offer/accept contact (#54) | Saved jobs local only; edit/repost, earnings/messages/notifications placeholders |
+| v2 API (`services/api/src/`) | TypeScript Express, PostgreSQL/PostGIS (primary/fallback), OTP auth with atomic race fixes (#47), applications, employer posting/review, offer/accept hiring (#54), passkeys/TOTP (#34), migrations 0001-0007 | Completion/ratings, saved jobs, notifications, messaging/earnings backends pending; real WhatsApp OTP send is an owner setup step |
 
 Live: https://part-timers.vercel.app/ ·
 APK: https://github.com/SUJITHCHALLA12/part-timers/releases/download/v0.1.0/part-timers-v0.1.0.apk
@@ -62,7 +62,7 @@ Phase status, evidence and the fixes backlog live in
 
 ## v2 plan
 
-Phase 1 (TypeScript API + PostgreSQL/PostGIS foundation) merged in PR #19; Phase 1 finish and Phase 2 (auth) are in progress. The full v2 target:
+Phases 1-2 merged (#19, #22); Phase 3-5 slices merged through #55 (profiles v1). The full v2 target:
 
 - **App:** Flutter (single codebase, Android first)
 - **Backend:** Node.js with Express
@@ -82,7 +82,7 @@ The v2 Flutter app targets a **Google Play Store** release, so workers and emplo
 
 ## WhatsApp OTP setup (Meta Cloud API)
 
-OTP sign-in is sent with the official Meta WhatsApp Cloud API (`services/api/whatsapp.js`). Without WhatsApp configuration, OTPs are printed to the server console in development only; in production (`NODE_ENV=production`) OTP requests fail instead of falling back to the console.
+OTP sign-in is sent with the official Meta WhatsApp Cloud API (v2 API sender in `services/api/src/`). Without WhatsApp configuration, OTPs are printed to the server console in development only; in production (`NODE_ENV=production`) OTP requests fail instead of falling back to the console.
 
 1. In Meta for Developers, create an app and add the WhatsApp product.
 2. Use the test number first, or add your own sending number (it must not be registered in the WhatsApp app).

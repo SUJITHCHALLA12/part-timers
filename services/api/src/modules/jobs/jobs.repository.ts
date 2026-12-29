@@ -1,5 +1,6 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
+import { normalizeCategory } from "./categories";
 
 export interface GuestJob {
   id: string;
@@ -79,10 +80,17 @@ export interface EmployerJob extends Omit<CreatedJob, "status"> {
   applicant_count: number;
 }
 
+export type EditJobInput = Partial<Omit<CreateJobInput, "lat" | "lng">> & {
+  lat?: number;
+  lng?: number;
+};
+
 export interface EmployerJobsRepository {
   createJob(employerId: string, input: CreateJobInput): Promise<CreatedJob>;
   listForEmployer(employerId: string): Promise<EmployerJob[]>;
   closeJob(jobId: string, employerId: string): Promise<EmployerJob>;
+  editJob(jobId: string, employerId: string, input: EditJobInput): Promise<EmployerJob>;
+  repostJob(jobId: string, employerId: string): Promise<EmployerJob>;
 }
 
 interface Cursor { d: number | null; c: string; id: string }
@@ -100,7 +108,7 @@ export function decodeCursor(raw: string): Cursor {
     // rejected so exact distances cannot ride along in pagination.
     if (parsed.d !== null &&
         (typeof parsed.d !== "number" || !Number.isFinite(parsed.d) ||
-         parsed.d < 0 || parsed.d % 100 !== 0)) {
+         parsed.d < 0 || parsed.d % 500 !== 0)) {
       throw new Error("bad cursor");
     }
     return parsed;
@@ -110,22 +118,25 @@ export function decodeCursor(raw: string): Cursor {
 }
 
 /**
- * Grid size for location snapping, in degrees: 0.003 degrees is about
- * 300 m. Both the job point and the searcher's point are snapped to
- * this grid before any distance or radius check, so probing search
- * from many positions can only ever locate a job to a ~300 m cell.
+ * Grid size for location snapping, in degrees: 0.005 degrees is about
+ * 550 m. Both the job point and the searcher's point are snapped to
+ * this fixed grid before any distance or radius check, and the public
+ * distance is a 500 m band, so probing search from many positions can
+ * only ever locate a job to a ~550 m cell — never the exact address,
+ * which is revealed only after an accepted offer. Random jitter is
+ * deliberately not used: repeated probes would average it out.
  */
-export const LOCATION_SNAP_GRID_DEGREES = 0.003;
+export const LOCATION_SNAP_GRID_DEGREES = 0.005;
 
 /** Snap one coordinate to the match grid (mirrors ST_SnapToGrid). */
 export function snapCoordinate(value: number): number {
   return Math.round(value / LOCATION_SNAP_GRID_DEGREES) * LOCATION_SNAP_GRID_DEGREES;
 }
 
-/** Round guest-facing distance so exact job location is not revealed. */
+/** Guest-facing distance is a 500 m band, never an exact distance. */
 export function approximateDistance(distanceM: number | null): number | null {
   if (distanceM === null) return null;
-  return Math.max(100, Math.round(distanceM / 100) * 100);
+  return Math.max(500, Math.round(distanceM / 500) * 500);
 }
 
 function toEmployerJob(row: Record<string, unknown>): EmployerJob {
@@ -179,7 +190,7 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
        RETURNING id, title, category, description, pay_amount_paise, pay_period,
                  area, starts_at, ends_at, headcount, status, created_at`,
       [
-        employerId, input.title, input.category, input.description, input.pay_amount_paise,
+        employerId, input.title, normalizeCategory(input.category), input.description, input.pay_amount_paise,
         input.pay_period, input.area, input.lng, input.lat, input.starts_at ?? null,
         input.ends_at ?? null, input.headcount
       ]
@@ -247,6 +258,110 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     return toEmployerJob(result.rows[0] as Record<string, unknown>);
   }
 
+  private async employerJobById(jobId: string): Promise<EmployerJob> {
+    const result = await this.pool.query(
+      `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise,
+              j.pay_period, j.area, j.starts_at, j.ends_at, j.headcount,
+              j.status, j.created_at,
+              COUNT(a.id)::int AS applicant_count
+       FROM jobs j
+       LEFT JOIN applications a ON a.job_id = j.id
+       WHERE j.id = $1 AND j.deleted_at IS NULL
+       GROUP BY j.id`,
+      [jobId]
+    );
+    if (!result.rows[0]) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
+    return toEmployerJob(result.rows[0] as Record<string, unknown>);
+  }
+
+  async editJob(jobId: string, employerId: string, input: EditJobInput): Promise<EmployerJob> {
+    const existing = await this.pool.query(
+      `SELECT employer_id, status, starts_at, ends_at,
+              (SELECT count(*)::int FROM applications
+               WHERE job_id = jobs.id AND status IN ('hired', 'completed')) AS hired_count
+       FROM jobs WHERE id = $1 AND deleted_at IS NULL`,
+      [jobId]
+    );
+    const row = existing.rows[0] as {
+      employer_id: string; status: string;
+      starts_at: Date | string | null; ends_at: Date | string | null;
+      hired_count: number;
+    } | undefined;
+    if (!row) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
+    if (String(row.employer_id) !== employerId) {
+      throw new ApiError(403, "JOB_NOT_OWNED", "You can only edit your own jobs");
+    }
+    if (row.status !== "open") {
+      throw new ApiError(409, "JOB_NOT_EDITABLE", "Only an open job can be edited; repost it instead");
+    }
+    if (input.headcount !== undefined && input.headcount < Number(row.hired_count)) {
+      throw new ApiError(409, "HEADCOUNT_BELOW_HIRED",
+        "Headcount cannot go below the number already hired");
+    }
+    const startsAt = input.starts_at ?? (row.starts_at ? new Date(row.starts_at).toISOString() : null);
+    const endsAt = input.ends_at ?? (row.ends_at ? new Date(row.ends_at).toISOString() : null);
+    if (startsAt && endsAt && Date.parse(endsAt) < Date.parse(startsAt)) {
+      throw new ApiError(400, "VALIDATION_ERROR", "ends_at must be on or after starts_at");
+    }
+    const sets: string[] = [];
+    const params: unknown[] = [jobId];
+    const add = (column: string, value: unknown) => {
+      params.push(value);
+      sets.push(`${column} = $${params.length}`);
+    };
+    if (input.title !== undefined) add("title", input.title);
+    if (input.category !== undefined) add("category", input.category);
+    if (input.description !== undefined) add("description", input.description);
+    if (input.pay_amount_paise !== undefined) add("pay_amount_paise", input.pay_amount_paise);
+    if (input.pay_period !== undefined) add("pay_period", input.pay_period);
+    if (input.area !== undefined) add("area", input.area);
+    if (input.starts_at !== undefined) add("starts_at", input.starts_at);
+    if (input.ends_at !== undefined) add("ends_at", input.ends_at);
+    if (input.headcount !== undefined) add("headcount", input.headcount);
+    if (input.lat !== undefined && input.lng !== undefined) {
+      params.push(input.lng, input.lat);
+      sets.push(`location = ST_SetSRID(ST_MakePoint($${params.length - 1}, $${params.length}), 4326)::geography`);
+    }
+    if (sets.length === 0) {
+      throw new ApiError(400, "VALIDATION_ERROR", "Nothing to update");
+    }
+    await this.pool.query(
+      `UPDATE jobs SET ${sets.join(", ")}, updated_at = now() WHERE id = $1`,
+      params
+    );
+    return this.employerJobById(jobId);
+  }
+
+  async repostJob(jobId: string, employerId: string): Promise<EmployerJob> {
+    const existing = await this.pool.query(
+      "SELECT employer_id, status FROM jobs WHERE id = $1 AND deleted_at IS NULL",
+      [jobId]
+    );
+    const row = existing.rows[0] as { employer_id: string; status: string } | undefined;
+    if (!row) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
+    if (String(row.employer_id) !== employerId) {
+      throw new ApiError(403, "JOB_NOT_OWNED", "You can only repost your own jobs");
+    }
+    if (row.status === "open") {
+      throw new ApiError(409, "JOB_STILL_OPEN", "This job is still open; edit it instead");
+    }
+    // Clone as a fresh open job: applicants do not carry over, and stale
+    // start/end times are cleared so the repost is not born expired.
+    const inserted = await this.pool.query(
+      `INSERT INTO jobs (
+         employer_id, title, category, description, pay_amount_paise, pay_period,
+         area, location, starts_at, ends_at, headcount, status
+       )
+       SELECT employer_id, title, category, description, pay_amount_paise, pay_period,
+              area, location, NULL, NULL, headcount, 'open'
+       FROM jobs WHERE id = $1
+       RETURNING id`,
+      [jobId]
+    );
+    return this.employerJobById(String((inserted.rows[0] as { id: string }).id));
+  }
+
+
   async listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }> {
     const hasLocation = query.lat !== undefined && query.lng !== undefined;
     const params: unknown[] = [];
@@ -255,17 +370,17 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     let distanceExpr = "NULL::double precision";
     if (hasLocation) {
       params.push(query.lng, query.lat);
-      // Snap both points to the ~300 m grid first; the distance is then
-      // rounded to the nearest 100 m in SQL, so the value used for
+      // Snap both points to the ~550 m grid first; the distance is then
+      // banded to the nearest 500 m in SQL, so the value used for
       // ordering, display and the pagination cursor is the same
       // approximate value and never an exact distance.
       const searchPoint = `ST_SnapToGrid(ST_SetSRID(ST_MakePoint($${params.length - 1}, $${params.length}), 4326), ${LOCATION_SNAP_GRID_DEGREES})::geography`;
       const jobPoint = `ST_SnapToGrid(j.location::geometry, ${LOCATION_SNAP_GRID_DEGREES})::geography`;
-      distanceExpr = `GREATEST(100, round(ST_Distance(${jobPoint}, ${searchPoint}) / 100) * 100)`;
+      distanceExpr = `GREATEST(500, round(ST_Distance(${jobPoint}, ${searchPoint}) / 500) * 500)`;
       params.push(query.radiusM);
       where.push(`ST_DWithin(${jobPoint}, ${searchPoint}, $${params.length})`);
     }
-    if (query.category) { params.push(query.category); where.push(`j.category = $${params.length}`); }
+    if (query.category) { params.push(normalizeCategory(query.category)); where.push(`j.category = $${params.length}`); }
     if (query.q) { params.push(`%${query.q}%`); where.push(`(j.title ILIKE $${params.length} OR j.description ILIKE $${params.length} OR j.area ILIKE $${params.length} OR j.category ILIKE $${params.length})`); }
 
     let cursorWhere = "";
