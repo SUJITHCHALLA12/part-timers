@@ -1,10 +1,7 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 
-export const WORK_CATEGORIES = [
-  "delivery", "cleaning", "cooking", "shop_helper", "tutoring", "farm",
-  "construction", "event", "driving", "care", "other"
-] as const;
+export { WORK_CATEGORIES } from "../jobs/categories";
 export const LANGUAGES = [
   "english", "hindi", "telugu", "tamil", "kannada", "malayalam",
   "marathi", "bengali", "gujarati", "punjabi", "odia", "urdu", "other"

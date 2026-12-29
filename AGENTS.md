@@ -20,31 +20,34 @@ Part-Timers is for it. Distance and location are first-class in every feature.
 Target: a scalable Google Play Store Android app (Flutter, Android first)
 plus a website, sharing one backend API.
 
-## 2. Current status (verified on `main`, 27 Dec 2026 — do not overstate)
+## 2. Current status (verified on `main`, 29 Dec 2026 — do not overstate)
 
-- `services/api` — the legacy JavaScript/SQLite API has been deleted;
-  only the v2 API remains and non-v1 `/api/*` paths return 404.
-  V2 TypeScript/Express API has PostGIS guest job search (PR #19),
-  WhatsApp OTP and rotating JWT sessions (PR #22), authenticated profile
-  read/update (PR #26), and request-boundary/pagination hardening (PR #28).
-  V2 is not wired to production traffic. API CI and real PostGIS proof are
-  still missing; see `docs/implementation/backlog.md`.
-- `apps/web` — Vite + React website (PR #17), live on Vercel. Guest
-  browsing and worker/employer flows use the v2 API (`/api/v1`).
-- `apps/mobile` — Flutter app screens (PR #16) were extended in PR #27.
-  The guest job feed and OTP use v2 API routes. Profile editing,
-  applications, employer posting/review, saved jobs and several other
-  actions still use local sample/in-memory state; messages, notifications
-  and earnings are labelled stubs. PR #27 merged without Flutter analyze
-  or tests because the SDK was unavailable in its build environment.
-  Never describe the app as complete or its local actions as persisted.
-- `apps/mobile/lib/features` contains feature screens and providers;
-  the old legacy screens are deleted, only `lib/screens/shell.dart`
-  remains. `API_V2_URL` must be supplied
-  when running the v2-backed screens; v2 has no production cutover yet.
+- `services/api` — v2 TypeScript/Express API only; the legacy JS/SQLite
+  API is deleted (#54) and non-v1 `/api/*` returns 404. V2 has PostGIS
+  guest job search, WhatsApp OTP + rotating JWT sessions with atomic
+  race fixes (#47), passkeys/TOTP (#34), worker applications, employer
+  job posting/review, and offer/accept hiring with contact reveal only
+  after an accepted offer (#54). Migrations 0001-0007 (0007 = profiles v1, #55). Database runs as
+  primary/fallback PostgreSQL via `DATABASE_URL` /
+  `DATABASE_URL_FALLBACK`; public surfaces use that generic wording only.
+  Real WhatsApp OTP send still needs owner setup (token, payment,
+  test recipient); see `docs/implementation/backlog.md`.
+- `apps/web` — Vite + React website, live. Landing, worker/employer
+  dashboards (#48) and SEO (#51-#53) merged; messages, notifications,
+  earnings and payments are not available yet and say so in the UI.
+- `apps/mobile` — Flutter app on the v2 API: guest feed, OTP, profile,
+  apply/history/withdraw, post-a-job (#46), employer dashboard/my-jobs/
+  applicants (#49), accepted-offer contact (#54). Saved jobs are local
+  only; employer edit/repost is not available; messages, notifications
+  and earnings are labelled stubs. `API_V2_URL` must be supplied at
+  build/run time. Never describe the app as complete or local actions
+  as persisted.
+- Profiles v1 (#55, migration 0007) merged: progressive
+  worker/employer profiles, availability, report/block. Number new
+  migrations after 0007.
 - API Jest tests include PostGIS integration cases that require a real
-  database via `TEST_DATABASE_URL`. No API CI workflow is present on
-  `main`. `infra/docker-compose.yml` provides local PostgreSQL/PostGIS.
+  database via `TEST_DATABASE_URL`; they skip without one.
+  `infra/docker-compose.yml` provides local PostgreSQL/PostGIS.
 - `apps/web` is the canonical website; the former root `/web` duplicate
   is gone.
 

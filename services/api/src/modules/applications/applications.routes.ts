@@ -9,6 +9,13 @@ const applicationParams = z.object({ applicationId: z.string().uuid() });
 const employerActionSchema = z.object({
   status: z.enum(["shortlisted", "offered", "rejected"])
 }).strict();
+const outcomeSchema = z.object({
+  outcome: z.enum(["completed", "no_show"])
+}).strict();
+const ratingSchema = z.object({
+  score: z.number().int().min(1).max(5),
+  comment: z.string().trim().max(280).optional()
+}).strict();
 
 export function applicationsRouter(
   repository: ApplicationsRepository | undefined,
@@ -78,6 +85,51 @@ export function applicationsRouter(
       }
       const contact = await repository.getHiredContact(applicationId, req.auth!.userId);
       res.json({ data: contact });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Close out a hire: either party confirms completion, the employer
+  // alone can mark a no-show. Only completed work can be rated.
+  router.post("/applications/:applicationId/outcome", requireAuth(jwtSecret), async (req, res, next) => {
+    try {
+      const { applicationId } = applicationParams.parse(req.params);
+      const { outcome } = outcomeSchema.parse(req.body);
+      if (!repository) {
+        throw new ApiError(503, "APPLICATIONS_UNAVAILABLE", "Applications are temporarily unavailable");
+      }
+      const application = await repository.recordOutcome(applicationId, req.auth!.userId, outcome);
+      res.json({ data: application });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/applications/:applicationId/rating", requireAuth(jwtSecret), async (req, res, next) => {
+    try {
+      const { applicationId } = applicationParams.parse(req.params);
+      const { score, comment } = ratingSchema.parse(req.body);
+      if (!repository) {
+        throw new ApiError(503, "APPLICATIONS_UNAVAILABLE", "Applications are temporarily unavailable");
+      }
+      const rating = await repository.rate(
+        applicationId, req.auth!.userId, score, comment?.trim() ? comment.trim() : null
+      );
+      res.status(201).json({ data: rating });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/applications/:applicationId/ratings", requireAuth(jwtSecret), async (req, res, next) => {
+    try {
+      const { applicationId } = applicationParams.parse(req.params);
+      if (!repository) {
+        throw new ApiError(503, "APPLICATIONS_UNAVAILABLE", "Applications are temporarily unavailable");
+      }
+      const ratings = await repository.listRatings(applicationId, req.auth!.userId);
+      res.json({ data: ratings });
     } catch (error) {
       next(error);
     }
