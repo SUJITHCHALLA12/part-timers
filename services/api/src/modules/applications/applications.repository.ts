@@ -424,11 +424,11 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       worker_deleted_at: Date | string | null;
     } | undefined;
     if (!row) throw new ApiError(404, "APPLICATION_NOT_FOUND", "Application not found");
-    if (row.worker_id !== userId && row.employer_id !== userId) {
-      throw new ApiError(403, "CONTACT_FORBIDDEN", "You are not part of this hire");
-    }
     if (row.employer_deleted_at || row.worker_deleted_at) {
       throw new ApiError(409, "CONTACT_NOT_AVAILABLE", "This account has been deleted");
+    }
+    if (row.worker_id !== userId && row.employer_id !== userId) {
+      throw new ApiError(403, "CONTACT_FORBIDDEN", "You are not part of this hire");
     }
     if (row.status !== "hired" && row.status !== "completed") {
       // No phone before the worker accepts an offer ('hired' is only
