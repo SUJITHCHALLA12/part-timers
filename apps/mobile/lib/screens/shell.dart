@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/account/screens.dart';
 import '../features/auth/session.dart';
 import '../features/jobs/screens.dart';
+import '../features/shell_tab.dart';
 import '../features/worker/screens.dart';
 
 /// Bottom-tab shell. Signed out: guest home first (browse without an
@@ -22,26 +23,25 @@ class Shell extends ConsumerStatefulWidget {
 }
 
 class _ShellState extends ConsumerState<Shell> {
-  var index = 0;
   final _history = <int>[];
   DateTime? _lastBackAtHome;
 
   void _select(int i) {
+    final index = ref.read(shellTabProvider);
     if (i == index) return;
-    setState(() {
-      _history.add(index);
-      index = i;
-      _lastBackAtHome = null;
-    });
+    _history.add(index);
+    _lastBackAtHome = null;
+    ref.read(shellTabProvider.notifier).state = i;
   }
 
   void _onBack() {
+    final index = ref.read(shellTabProvider);
     if (_history.isNotEmpty) {
-      setState(() => index = _history.removeLast());
+      ref.read(shellTabProvider.notifier).state = _history.removeLast();
       return;
     }
     if (index != 0) {
-      setState(() => index = 0);
+      ref.read(shellTabProvider.notifier).state = 0;
       return;
     }
     final now = DateTime.now();
@@ -62,6 +62,7 @@ class _ShellState extends ConsumerState<Shell> {
   @override
   Widget build(BuildContext context) {
     final signedIn = ref.watch(sessionProvider).valueOrNull != null;
+    final index = ref.watch(shellTabProvider);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
