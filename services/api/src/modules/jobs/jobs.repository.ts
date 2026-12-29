@@ -80,10 +80,17 @@ export interface EmployerJob extends Omit<CreatedJob, "status"> {
   applicant_count: number;
 }
 
+export type EditJobInput = Partial<Omit<CreateJobInput, "lat" | "lng">> & {
+  lat?: number;
+  lng?: number;
+};
+
 export interface EmployerJobsRepository {
   createJob(employerId: string, input: CreateJobInput): Promise<CreatedJob>;
   listForEmployer(employerId: string): Promise<EmployerJob[]>;
   closeJob(jobId: string, employerId: string): Promise<EmployerJob>;
+  editJob(jobId: string, employerId: string, input: EditJobInput): Promise<EmployerJob>;
+  repostJob(jobId: string, employerId: string): Promise<EmployerJob>;
 }
 
 interface Cursor { d: number | null; c: string; id: string }
@@ -250,6 +257,110 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     if (!result.rows[0]) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
     return toEmployerJob(result.rows[0] as Record<string, unknown>);
   }
+
+  private async employerJobById(jobId: string): Promise<EmployerJob> {
+    const result = await this.pool.query(
+      `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise,
+              j.pay_period, j.area, j.starts_at, j.ends_at, j.headcount,
+              j.status, j.created_at,
+              COUNT(a.id)::int AS applicant_count
+       FROM jobs j
+       LEFT JOIN applications a ON a.job_id = j.id
+       WHERE j.id = $1 AND j.deleted_at IS NULL
+       GROUP BY j.id`,
+      [jobId]
+    );
+    if (!result.rows[0]) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
+    return toEmployerJob(result.rows[0] as Record<string, unknown>);
+  }
+
+  async editJob(jobId: string, employerId: string, input: EditJobInput): Promise<EmployerJob> {
+    const existing = await this.pool.query(
+      `SELECT employer_id, status, starts_at, ends_at,
+              (SELECT count(*)::int FROM applications
+               WHERE job_id = jobs.id AND status IN ('hired', 'completed')) AS hired_count
+       FROM jobs WHERE id = $1 AND deleted_at IS NULL`,
+      [jobId]
+    );
+    const row = existing.rows[0] as {
+      employer_id: string; status: string;
+      starts_at: Date | string | null; ends_at: Date | string | null;
+      hired_count: number;
+    } | undefined;
+    if (!row) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
+    if (String(row.employer_id) !== employerId) {
+      throw new ApiError(403, "JOB_NOT_OWNED", "You can only edit your own jobs");
+    }
+    if (row.status !== "open") {
+      throw new ApiError(409, "JOB_NOT_EDITABLE", "Only an open job can be edited; repost it instead");
+    }
+    if (input.headcount !== undefined && input.headcount < Number(row.hired_count)) {
+      throw new ApiError(409, "HEADCOUNT_BELOW_HIRED",
+        "Headcount cannot go below the number already hired");
+    }
+    const startsAt = input.starts_at ?? (row.starts_at ? new Date(row.starts_at).toISOString() : null);
+    const endsAt = input.ends_at ?? (row.ends_at ? new Date(row.ends_at).toISOString() : null);
+    if (startsAt && endsAt && Date.parse(endsAt) < Date.parse(startsAt)) {
+      throw new ApiError(400, "VALIDATION_ERROR", "ends_at must be on or after starts_at");
+    }
+    const sets: string[] = [];
+    const params: unknown[] = [jobId];
+    const add = (column: string, value: unknown) => {
+      params.push(value);
+      sets.push(`${column} = $${params.length}`);
+    };
+    if (input.title !== undefined) add("title", input.title);
+    if (input.category !== undefined) add("category", input.category);
+    if (input.description !== undefined) add("description", input.description);
+    if (input.pay_amount_paise !== undefined) add("pay_amount_paise", input.pay_amount_paise);
+    if (input.pay_period !== undefined) add("pay_period", input.pay_period);
+    if (input.area !== undefined) add("area", input.area);
+    if (input.starts_at !== undefined) add("starts_at", input.starts_at);
+    if (input.ends_at !== undefined) add("ends_at", input.ends_at);
+    if (input.headcount !== undefined) add("headcount", input.headcount);
+    if (input.lat !== undefined && input.lng !== undefined) {
+      params.push(input.lng, input.lat);
+      sets.push(`location = ST_SetSRID(ST_MakePoint($${params.length - 1}, $${params.length}), 4326)::geography`);
+    }
+    if (sets.length === 0) {
+      throw new ApiError(400, "VALIDATION_ERROR", "Nothing to update");
+    }
+    await this.pool.query(
+      `UPDATE jobs SET ${sets.join(", ")}, updated_at = now() WHERE id = $1`,
+      params
+    );
+    return this.employerJobById(jobId);
+  }
+
+  async repostJob(jobId: string, employerId: string): Promise<EmployerJob> {
+    const existing = await this.pool.query(
+      "SELECT employer_id, status FROM jobs WHERE id = $1 AND deleted_at IS NULL",
+      [jobId]
+    );
+    const row = existing.rows[0] as { employer_id: string; status: string } | undefined;
+    if (!row) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
+    if (String(row.employer_id) !== employerId) {
+      throw new ApiError(403, "JOB_NOT_OWNED", "You can only repost your own jobs");
+    }
+    if (row.status === "open") {
+      throw new ApiError(409, "JOB_STILL_OPEN", "This job is still open; edit it instead");
+    }
+    // Clone as a fresh open job: applicants do not carry over, and stale
+    // start/end times are cleared so the repost is not born expired.
+    const inserted = await this.pool.query(
+      `INSERT INTO jobs (
+         employer_id, title, category, description, pay_amount_paise, pay_period,
+         area, location, starts_at, ends_at, headcount, status
+       )
+       SELECT employer_id, title, category, description, pay_amount_paise, pay_period,
+              area, location, NULL, NULL, headcount, 'open'
+       FROM jobs WHERE id = $1
+       RETURNING id`,
+      [jobId]
+    );
+    return this.employerJobById(String((inserted.rows[0] as { id: string }).id));
+  }
+
 
   async listGuestJobs(query: GuestJobsQuery): Promise<{ jobs: GuestJob[]; nextCursor: string | null }> {
     const hasLocation = query.lat !== undefined && query.lng !== undefined;
