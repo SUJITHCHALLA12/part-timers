@@ -317,7 +317,7 @@ describe("location privacy", () => {
     await repo.listGuestJobs({ lat: 14.91004, lng: 78.01302, radiusM: 5000, limit: 20 });
     const sql = queries[0].text;
     expect((sql.match(/ST_SnapToGrid/g) ?? []).length).toBeGreaterThanOrEqual(2);
-    expect(sql).toContain("ST_SnapToGrid(j.location::geometry, 0.003)");
+    expect(sql).toContain("ST_SnapToGrid(j.location::geometry, 0.005)");
     expect(sql).toContain("round(ST_Distance(");
     expect(sql).not.toContain("ST_Distance(j.location");
     expect(sql).not.toContain("ST_DWithin(j.location");
@@ -335,27 +335,56 @@ describe("location privacy", () => {
     }));
     const repo = new PgJobsRepository(pool);
     const page = await repo.listGuestJobs({ lat: 14.91, lng: 78.013, radiusM: 5000, limit: 1 });
-    expect(page.jobs[0].distance_m).toBe(1200);
+    expect(page.jobs[0].distance_m).toBe(1000);
     expect(page.nextCursor).not.toBeNull();
     const cursor = decodeCursor(page.nextCursor as string);
-    expect(cursor.d).toBe(1200);
-    expect((cursor.d as number) % 100).toBe(0);
+    expect(cursor.d).toBe(1000);
+    expect((cursor.d as number) % 500).toBe(0);
   });
 
   it("cursors with unrounded distances are rejected", () => {
     const exact = encodeCursor({ d: 1234.5678, c: "2026-12-29T00:00:00.000Z", id: JOB });
     expect(() => decodeCursor(exact)).toThrow(ApiError);
-    const rounded = encodeCursor({ d: 1200, c: "2026-12-29T00:00:00.000Z", id: JOB });
-    expect(decodeCursor(rounded).d).toBe(1200);
+    const rounded = encodeCursor({ d: 1000, c: "2026-12-29T00:00:00.000Z", id: JOB });
+    expect(decodeCursor(rounded).d).toBe(1000);
   });
 
-  it("snapCoordinate lands on the grid within ~150 m of the input", () => {
+  it("snapCoordinate lands on the ~550 m grid", () => {
     for (const value of [14.91004, 78.01302, 14.9, 78.0]) {
       const snapped = snapCoordinate(value);
-      expect(Math.abs(snapped - value)).toBeLessThanOrEqual(0.0015 + 1e-9);
-      expect(Math.abs(snapped / 0.003 - Math.round(snapped / 0.003))).toBeLessThan(1e-9);
+      expect(Math.abs(snapped - value)).toBeLessThanOrEqual(0.0025 + 1e-9);
+      expect(Math.abs(snapped / 0.005 - Math.round(snapped / 0.005))).toBeLessThan(1e-9);
     }
-    expect(approximateDistance(49)).toBe(100);
-    expect(approximateDistance(1234.5)).toBe(1200);
+    expect(approximateDistance(49)).toBe(500);
+    expect(approximateDistance(1234.5)).toBe(1000);
+    expect(approximateDistance(1300)).toBe(1500);
+  });
+});
+
+describe("guest payload allow-list", () => {
+  it("guest jobs never carry phone, exact coordinates or employer id", async () => {
+    const { pool } = fakePool(() => ({
+      rows: [{
+        id: JOB, title: "Job", category: "shop_helper", description: "",
+        pay_amount_paise: 10000, pay_period: "day", area: "Tadipatri",
+        starts_at: null, ends_at: null, status: "open",
+        created_at: new Date("2026-12-29T00:00:00.000Z"),
+        employer_name: "Shop", applicant_count: 0, headcount: 1,
+        distance_m: 1234,
+        // Fields that must never leak even if a query row carried them:
+        phone_e164: EMPLOYER_PHONE, employer_id: EMPLOYER,
+        lat: 14.91004, lng: 78.01302, location: "POINT(78.01302 14.91004)"
+      }]
+    }));
+    const page = await new PgJobsRepository(pool)
+      .listGuestJobs({ lat: 14.91, lng: 78.013, radiusM: 5000, limit: 20 });
+    const keys = Object.keys(page.jobs[0]).sort();
+    expect(keys).toEqual([
+      "applicant_count", "area", "category", "created_at", "description",
+      "distance_m", "employer_name", "ends_at", "headcount", "id",
+      "pay_amount_paise", "pay_period", "starts_at", "status", "title"
+    ]);
+    expect(JSON.stringify(page.jobs[0])).not.toContain(EMPLOYER_PHONE);
+    expect(page.jobs[0].distance_m).toBe(1000);
   });
 });

@@ -27,6 +27,26 @@ const createJobSchema = z.object({
 
 const jobParams = z.object({ jobId: z.string().uuid() });
 const closeJobSchema = z.object({ status: z.literal("closed") }).strict();
+const editJobSchema = z.object({
+  title: z.string().trim().min(3).max(120).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
+  description: z.string().trim().max(4000).optional(),
+  pay_amount_paise: z.number().int().min(1).max(100_000_000).optional(),
+  pay_period: z.enum(["hour", "day", "shift", "month"]).optional(),
+  area: z.string().trim().min(1).max(80).optional(),
+  lat: z.number().finite().min(-90).max(90).optional(),
+  lng: z.number().finite().min(-180).max(180).optional(),
+  starts_at: z.string().datetime({ offset: true }).optional(),
+  ends_at: z.string().datetime({ offset: true }).optional(),
+  headcount: z.number().int().min(1).max(100).optional()
+}).strict()
+  .refine((input) => Object.keys(input).length > 0, { message: "Nothing to update" })
+  .refine((input) => (input.lat === undefined) === (input.lng === undefined), {
+    message: "lat and lng must be sent together"
+  })
+  .refine((input) => input.lat === undefined || input.lat !== 0 || input.lng !== 0, {
+    message: "Location cannot be unset"
+  });
 
 export function employerJobsRouter(
   repository: EmployerJobsRepository | undefined,
@@ -63,6 +83,29 @@ export function employerJobsRouter(
         throw new ApiError(503, "JOBS_UNAVAILABLE", "Jobs are temporarily unavailable");
       }
       res.json({ data: await repository.closeJob(jobId, req.auth!.userId) });
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.patch("/jobs/:jobId", requireAuth(jwtSecret), requireRole("employer"), async (req, res, next) => {
+    try {
+      const { jobId } = jobParams.parse(req.params);
+      const input = editJobSchema.parse(req.body);
+      if (!repository) {
+        throw new ApiError(503, "JOBS_UNAVAILABLE", "Jobs are temporarily unavailable");
+      }
+      res.json({ data: await repository.editJob(jobId, req.auth!.userId, input) });
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.post("/jobs/:jobId/repost", requireAuth(jwtSecret), requireRole("employer"), async (req, res, next) => {
+    try {
+      const { jobId } = jobParams.parse(req.params);
+      if (!repository) {
+        throw new ApiError(503, "JOBS_UNAVAILABLE", "Jobs are temporarily unavailable");
+      }
+      res.status(201).json({ data: await repository.repostJob(jobId, req.auth!.userId) });
     } catch (error) {
       next(error);
     }
