@@ -119,6 +119,14 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => context.push('/earnings'),
           ),
           ListTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: const Text('Payment details'),
+            subtitle: const Text(
+                'How you get paid, billing details — payments coming soon'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/payment-details'),
+          ),
+          ListTile(
             leading: const Icon(Icons.notifications_outlined),
             title: const Text('Notifications'),
             trailing: const Icon(Icons.chevron_right),

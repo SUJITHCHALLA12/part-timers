@@ -596,7 +596,7 @@ export function PublicEmployerProfile({ employerId }) {
   );
 }
 
-export function MyProfile() {
+export function MyProfile({ onOpenPayments } = {}) {
   const blocks = useProfile(useCallback(fetchBlocks, []));
   const [notice, setNotice] = useState('');
   return (
@@ -618,6 +618,16 @@ export function MyProfile() {
               }}>Unblock</button></p>
           ))
           : <p>You have not blocked anyone.</p>)}</LoadState>
+      </div>
+      <div className="card">
+        <h3>Payment details</h3>
+        <p>Add how you get paid (UPI or bank) and employer billing details.
+          Payments are coming soon; details are stored masked only.</p>
+        {onOpenPayments && (
+          <button type="button" onClick={onOpenPayments}>
+            Open payment details
+          </button>
+        )}
       </div>
       <p>We never ask for government ID numbers, caste, religion, marital
         status or your full home address.</p>

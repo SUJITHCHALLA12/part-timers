@@ -8,6 +8,7 @@ import 'features/employer/screens.dart';
 import 'features/jobs/data.dart';
 import 'features/jobs/screens.dart';
 import 'features/onboarding/start_gate.dart';
+import 'features/payments/screens.dart';
 import 'features/profiles/screens.dart';
 import 'features/worker/screens.dart';
 import 'theme.dart';
@@ -79,5 +80,6 @@ final _router = GoRouter(routes: [
   ),
   GoRoute(path: '/notifications', builder: (_, __) => _inner(const NotificationsScreen())),
   GoRoute(path: '/earnings', builder: (_, __) => _inner(const EarningsScreen())),
+  GoRoute(path: '/payment-details', builder: (_, __) => _inner(const PaymentDetailsScreen())),
   GoRoute(path: '/settings', builder: (_, __) => _inner(const SettingsScreen())),
 ]);

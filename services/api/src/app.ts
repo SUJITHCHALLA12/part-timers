@@ -32,6 +32,8 @@ import { passkeyRouter } from "./modules/auth/passkey.routes";
 import { PasskeyService, type WebAuthnLib } from "./modules/auth/passkey.service";
 import { PgTotpRepository, type TotpRepository } from "./modules/auth/totp.repository";
 import { totpRouter } from "./modules/auth/totp.routes";
+import { PgPaymentsRepository, type PaymentsRepository } from "./modules/payments/payments.repository";
+import { paymentsRouter } from "./modules/payments/payments.routes";
 import { TotpService } from "./modules/auth/totp.service";
 
 export interface AppDeps {
@@ -47,6 +49,7 @@ export interface AppDeps {
   passkeyRepository?: PasskeyRepository;
   webAuthnLib?: WebAuthnLib;
   totpRepository?: TotpRepository;
+  paymentsRepository?: PaymentsRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -140,6 +143,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgSavedJobsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", savedJobsRouter(savedJobsRepository, jwtSecret ?? ""));
+  const paymentsRepository = deps.paymentsRepository ?? (config.databaseUrl
+    ? new PgPaymentsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", paymentsRouter(paymentsRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;
