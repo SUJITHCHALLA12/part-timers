@@ -101,7 +101,7 @@ export function decodeCursor(raw: string): Cursor {
     // rejected so exact distances cannot ride along in pagination.
     if (parsed.d !== null &&
         (typeof parsed.d !== "number" || !Number.isFinite(parsed.d) ||
-         parsed.d < 0 || parsed.d % 100 !== 0)) {
+         parsed.d < 0 || parsed.d % 500 !== 0)) {
       throw new Error("bad cursor");
     }
     return parsed;
@@ -111,22 +111,25 @@ export function decodeCursor(raw: string): Cursor {
 }
 
 /**
- * Grid size for location snapping, in degrees: 0.003 degrees is about
- * 300 m. Both the job point and the searcher's point are snapped to
- * this grid before any distance or radius check, so probing search
- * from many positions can only ever locate a job to a ~300 m cell.
+ * Grid size for location snapping, in degrees: 0.005 degrees is about
+ * 550 m. Both the job point and the searcher's point are snapped to
+ * this fixed grid before any distance or radius check, and the public
+ * distance is a 500 m band, so probing search from many positions can
+ * only ever locate a job to a ~550 m cell — never the exact address,
+ * which is revealed only after an accepted offer. Random jitter is
+ * deliberately not used: repeated probes would average it out.
  */
-export const LOCATION_SNAP_GRID_DEGREES = 0.003;
+export const LOCATION_SNAP_GRID_DEGREES = 0.005;
 
 /** Snap one coordinate to the match grid (mirrors ST_SnapToGrid). */
 export function snapCoordinate(value: number): number {
   return Math.round(value / LOCATION_SNAP_GRID_DEGREES) * LOCATION_SNAP_GRID_DEGREES;
 }
 
-/** Round guest-facing distance so exact job location is not revealed. */
+/** Guest-facing distance is a 500 m band, never an exact distance. */
 export function approximateDistance(distanceM: number | null): number | null {
   if (distanceM === null) return null;
-  return Math.max(100, Math.round(distanceM / 100) * 100);
+  return Math.max(500, Math.round(distanceM / 500) * 500);
 }
 
 function toEmployerJob(row: Record<string, unknown>): EmployerJob {
@@ -256,13 +259,13 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     let distanceExpr = "NULL::double precision";
     if (hasLocation) {
       params.push(query.lng, query.lat);
-      // Snap both points to the ~300 m grid first; the distance is then
-      // rounded to the nearest 100 m in SQL, so the value used for
+      // Snap both points to the ~550 m grid first; the distance is then
+      // banded to the nearest 500 m in SQL, so the value used for
       // ordering, display and the pagination cursor is the same
       // approximate value and never an exact distance.
       const searchPoint = `ST_SnapToGrid(ST_SetSRID(ST_MakePoint($${params.length - 1}, $${params.length}), 4326), ${LOCATION_SNAP_GRID_DEGREES})::geography`;
       const jobPoint = `ST_SnapToGrid(j.location::geometry, ${LOCATION_SNAP_GRID_DEGREES})::geography`;
-      distanceExpr = `GREATEST(100, round(ST_Distance(${jobPoint}, ${searchPoint}) / 100) * 100)`;
+      distanceExpr = `GREATEST(500, round(ST_Distance(${jobPoint}, ${searchPoint}) / 500) * 500)`;
       params.push(query.radiusM);
       where.push(`ST_DWithin(${jobPoint}, ${searchPoint}, $${params.length})`);
     }
