@@ -148,6 +148,7 @@ class JobApplicant {
     required this.createdAt,
     this.workerName,
     this.workerArea,
+    this.workerPhotoUrl,
   });
 
   factory JobApplicant.fromJson(Map<String, dynamic> json) => JobApplicant(
@@ -156,11 +157,12 @@ class JobApplicant {
         createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
         workerName: json['worker_name'] as String?,
         workerArea: json['worker_area'] as String?,
+        workerPhotoUrl: json['worker_photo_url'] as String?,
       );
 
   final String id, status;
   final DateTime createdAt;
-  final String? workerName, workerArea;
+  final String? workerName, workerArea, workerPhotoUrl;
 
   String get displayName =>
       workerName == null || workerName!.trim().isEmpty ? 'Worker' : workerName!.trim();

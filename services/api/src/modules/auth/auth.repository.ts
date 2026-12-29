@@ -386,6 +386,7 @@ export class PgAuthRepository implements AuthRepository {
       await client.query("DELETE FROM webauthn_credentials WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM user_totp WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM totp_recovery_codes WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM profile_photos WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM worker_profiles WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM employer_profiles WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM availability WHERE user_id = $1", [userId]);

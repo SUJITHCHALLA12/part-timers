@@ -79,7 +79,11 @@ function fakeRepository(): ProfilesV1Repository & { reports: unknown[]; blocks: 
     async unblockUser() { state.blocks.length = 0; },
     async listBlocks() {
       return state.blocks.map((user_id) => ({ user_id, first_name: "Ananya" }));
-    }
+    },
+    async putPhoto() { return { updated_at: "2026-12-29T00:00:00.000Z" }; },
+    async deletePhoto() { return true; },
+    async getPhoto() { return null; },
+    async canViewWorkerPhoto() { return false; }
   };
 }
 

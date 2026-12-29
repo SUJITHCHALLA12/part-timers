@@ -1,5 +1,8 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
+import type { CleanPhoto, PhotoKind } from "./photo";
+
+export interface StoredPhoto extends CleanPhoto { updated_at: string }
 
 export { WORK_CATEGORIES } from "../jobs/categories";
 export const LANGUAGES = [
@@ -51,6 +54,7 @@ export interface WorkerProfileRecord extends Omit<WorkerProfileInput, "display_n
   phone_e164?: string;
   rating_avg?: number | null;
   rating_count?: number;
+  photo_updated_at?: string | null;
 }
 
 export interface EmployerProfileInput {
@@ -65,6 +69,7 @@ export interface EmployerProfileInput {
 export interface EmployerProfileRecord extends Omit<EmployerProfileInput, "safety_declaration"> {
   user_id: string;
   safety_declaration_at: string | null;
+  photo_updated_at?: string | null;
   phone_e164?: string;
   rating_avg?: number | null;
   rating_count?: number;
@@ -93,6 +98,11 @@ export interface ProfilesV1Repository {
   blockUser(blockerId: string, blockedId: string): Promise<void>;
   unblockUser(blockerId: string, blockedId: string): Promise<void>;
   listBlocks(blockerId: string): Promise<Array<{ user_id: string; first_name: string | null }>>;
+  putPhoto(userId: string, kind: PhotoKind, photo: CleanPhoto): Promise<{ updated_at: string }>;
+  deletePhoto(userId: string, kind: PhotoKind): Promise<boolean>;
+  getPhoto(userId: string, kind: PhotoKind): Promise<StoredPhoto | null>;
+  /** Self, or an employer this worker has applied to (not blocked). */
+  canViewWorkerPhoto(viewerId: string, workerId: string): Promise<boolean>;
 }
 
 export function workerApplyReady(p: WorkerProfileRecord | null): boolean {
@@ -110,10 +120,10 @@ const WORKER_COLS = `wp.user_id, wp.locality, wp.pincode, wp.travel_radius_km,
   wp.categories, wp.languages, wp.skills, wp.experience_level, wp.about,
   wp.education, wp.expected_daily_pay_paise, wp.has_two_wheeler,
   wp.has_smartphone, wp.has_driving_licence, u.display_name,
-  u.rating_avg, u.rating_count`;
+  u.rating_avg, u.rating_count, pp.updated_at AS photo_updated_at`;
 const EMPLOYER_COLS = `ep.user_id, ep.employer_type, ep.public_name,
   ep.business_category, ep.locality, ep.contact_person_name, ep.about,
-  ep.safety_declaration_at, u.rating_avg, u.rating_count`;
+  ep.safety_declaration_at, u.rating_avg, u.rating_count, pp.updated_at AS photo_updated_at`;
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string | null => (v == null ? null : String(v));
@@ -140,7 +150,9 @@ function toWorker(row: Row, availability: AvailabilitySlot[]): WorkerProfileReco
     has_driving_licence: bool(row.has_driving_licence),
     availability,
     rating_avg: row.rating_avg == null ? null : Number(row.rating_avg),
-    rating_count: Number(row.rating_count ?? 0)
+    rating_count: Number(row.rating_count ?? 0),
+    photo_updated_at: row.photo_updated_at == null
+      ? null : new Date(row.photo_updated_at as string).toISOString()
   };
 }
 function toEmployer(row: Row): EmployerProfileRecord {
@@ -155,7 +167,9 @@ function toEmployer(row: Row): EmployerProfileRecord {
     safety_declaration_at: row.safety_declaration_at == null
       ? null : new Date(row.safety_declaration_at as string).toISOString(),
     rating_avg: row.rating_avg == null ? null : Number(row.rating_avg),
-    rating_count: Number(row.rating_count ?? 0)
+    rating_count: Number(row.rating_count ?? 0),
+    photo_updated_at: row.photo_updated_at == null
+      ? null : new Date(row.photo_updated_at as string).toISOString()
   };
 }
 const INTENT_ROLE = { work: "worker", hire: "employer", both: "both" } as const;
@@ -209,6 +223,7 @@ export class PgProfilesV1Repository implements ProfilesV1Repository {
     const r = await this.pool.query(
       `SELECT ${WORKER_COLS} FROM worker_profiles wp
        JOIN users u ON u.id = wp.user_id
+       LEFT JOIN profile_photos pp ON pp.user_id = wp.user_id AND pp.kind = 'worker'
        WHERE wp.user_id = $1 AND u.deleted_at IS NULL`, [userId]);
     if (!r.rows[0]) return null;
     return toWorker(r.rows[0] as Row, await this.availability(userId));
@@ -265,6 +280,7 @@ export class PgProfilesV1Repository implements ProfilesV1Repository {
     const r = await this.pool.query(
       `SELECT ${EMPLOYER_COLS} FROM employer_profiles ep
        JOIN users u ON u.id = ep.user_id
+       LEFT JOIN profile_photos pp ON pp.user_id = ep.user_id AND pp.kind = 'employer'
        WHERE ep.user_id = $1 AND u.deleted_at IS NULL`, [userId]);
     return r.rows[0] ? toEmployer(r.rows[0] as Row) : null;
   }
@@ -385,5 +401,51 @@ export class PgProfilesV1Repository implements ProfilesV1Repository {
       user_id: String(row.blocked_id),
       first_name: str(row.display_name)?.trim().split(/\s+/)[0] ?? null
     }));
+  }
+  async putPhoto(userId: string, kind: PhotoKind, photo: CleanPhoto) {
+    const r = await this.pool.query(
+      `INSERT INTO profile_photos (user_id, kind, content_type, data)
+       VALUES ($1,$2,$3,$4)
+       ON CONFLICT (user_id, kind) DO UPDATE SET
+         content_type = EXCLUDED.content_type, data = EXCLUDED.data,
+         updated_at = now()
+       RETURNING updated_at`,
+      [userId, kind, photo.contentType, photo.data]);
+    return { updated_at: new Date((r.rows[0] as Row).updated_at as string).toISOString() };
+  }
+
+  async deletePhoto(userId: string, kind: PhotoKind): Promise<boolean> {
+    const r = await this.pool.query(
+      "DELETE FROM profile_photos WHERE user_id = $1 AND kind = $2 RETURNING user_id",
+      [userId, kind]);
+    return Boolean(r.rows[0]);
+  }
+
+  async getPhoto(userId: string, kind: PhotoKind): Promise<StoredPhoto | null> {
+    const r = await this.pool.query(
+      `SELECT p.content_type, p.data, p.updated_at FROM profile_photos p
+       JOIN users u ON u.id = p.user_id
+       WHERE p.user_id = $1 AND p.kind = $2 AND u.deleted_at IS NULL`,
+      [userId, kind]);
+    const row = r.rows[0] as Row | undefined;
+    if (!row) return null;
+    return {
+      contentType: String(row.content_type),
+      data: row.data as Buffer,
+      updated_at: new Date(row.updated_at as string).toISOString()
+    };
+  }
+
+  async canViewWorkerPhoto(viewerId: string, workerId: string): Promise<boolean> {
+    if (viewerId === workerId) return true;
+    const r = await this.pool.query(
+      `SELECT 1 FROM applications a JOIN jobs j ON j.id = a.job_id
+       WHERE a.worker_id = $2 AND j.employer_id = $1
+         AND a.status IN ('applied','shortlisted','offered','hired','completed')
+         AND NOT EXISTS (SELECT 1 FROM blocks b
+           WHERE (b.blocker_id = $1 AND b.blocked_id = $2)
+              OR (b.blocker_id = $2 AND b.blocked_id = $1))
+       LIMIT 1`, [viewerId, workerId]);
+    return Boolean(r.rows[0]);
   }
 }

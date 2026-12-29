@@ -6,7 +6,7 @@ import {
 } from '../api.js';
 import { fetchEmployerProfile, fetchWorkerProfile } from '../api.js';
 import {
-  ApplyGateSheet, MyProfile, PostGateSheet, PublicWorkerProfile,
+  ApplyGateSheet, Avatar, MyProfile, PostGateSheet, PublicWorkerProfile,
 } from './Profiles.jsx';
 
 export const payLabel = (paise, period) =>
@@ -263,6 +263,7 @@ function Applicants({ job }) {
             {profileId === a.id ? 'Hide profile' : 'View profile'}
           </button>
           {profileId === a.id && <PublicWorkerProfile applicationId={a.id} />}
+          <Avatar photoUrl={a.worker_photo_url} name={a.worker_name} size={40} />
           <span>{a.worker_name || 'Worker'}{a.worker_area ? ` · ${a.worker_area}` : ''}
             {' '}· <strong>{a.status === 'offered' ? 'Offer sent' : statusLabel(a.status)}</strong></span>
           {a.status === 'applied' && <>
