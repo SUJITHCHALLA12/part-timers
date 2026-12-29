@@ -25,6 +25,8 @@ import { PgProfilesV1Repository, type ProfilesV1Repository } from "./modules/pro
 import { profilesV1Router } from "./modules/profiles/profiles-v1.routes";
 import { PgApplicationsRepository, type ApplicationsRepository } from "./modules/applications/applications.repository";
 import { applicationsRouter } from "./modules/applications/applications.routes";
+import { PgNotificationsRepository, type NotificationsRepository } from "./modules/notifications/notifications.repository";
+import { notificationsRouter } from "./modules/notifications/notifications.routes";
 import { PgPasskeyRepository, type PasskeyRepository } from "./modules/auth/passkey.repository";
 import { passkeyRouter } from "./modules/auth/passkey.routes";
 import { PasskeyService, type WebAuthnLib } from "./modules/auth/passkey.service";
@@ -39,6 +41,7 @@ export interface AppDeps {
   profilesRepository?: ProfilesRepository;
   profilesV1Repository?: ProfilesV1Repository;
   applicationsRepository?: ApplicationsRepository;
+  notificationsRepository?: NotificationsRepository;
   employerJobsRepository?: EmployerJobsRepository;
   savedJobsRepository?: SavedJobsRepository;
   passkeyRepository?: PasskeyRepository;
@@ -125,6 +128,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgApplicationsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", applicationsRouter(applicationsRepository, jwtSecret ?? ""));
+  const notificationsRepository = deps.notificationsRepository ?? (config.databaseUrl
+    ? new PgNotificationsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", notificationsRouter(notificationsRepository, jwtSecret ?? ""));
   const employerJobsRepository = deps.employerJobsRepository ?? (config.databaseUrl
     ? new PgJobsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
