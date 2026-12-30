@@ -188,8 +188,7 @@ class _PaymentDetailsScreenState extends ConsumerState<PaymentDetailsScreen> {
                   const SizedBox(height: 8),
                   if (methods.isEmpty)
                     const Text('No payout method saved yet. Add one below '
-                        'so you are ready when payouts launch — this also '
-                        'completes your profile.'),
+                        'so you are ready when payouts launch.'),
                   for (final raw in methods)
                     if (raw is Map)
                       Card(child: ListTile(
