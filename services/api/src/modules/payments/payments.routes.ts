@@ -26,11 +26,15 @@ const methodBody = z.discriminatedUnion("type", [
     is_default: z.boolean().optional()
   }).strict()
 ]);
+// Omitting gstin preserves the saved one; clear_gstin removes it.
 const billingBody = z.object({
   billing_name: z.string().trim().min(2).max(120),
   gstin: z.string().trim().toUpperCase()
-    .regex(GSTIN_PATTERN, "Enter a valid 15-character GSTIN").optional()
-}).strict();
+    .regex(GSTIN_PATTERN, "Enter a valid 15-character GSTIN").optional(),
+  clear_gstin: z.boolean().optional()
+}).strict().refine((b) => !(b.gstin && b.clear_gstin), {
+  message: "Send either gstin or clear_gstin, not both"
+});
 const idParams = z.object({ id: z.string().uuid() });
 
 export function paymentsRouter(

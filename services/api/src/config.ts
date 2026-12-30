@@ -18,7 +18,8 @@ const envSchema = z.object({
   WEBAUTHN_RP_ID: z.string().min(1).optional(),
   WEBAUTHN_RP_NAME: z.string().min(1).default("Part-Timers"),
   WEBAUTHN_ORIGINS: z.string().optional(),
-  TOTP_ENCRYPTION_KEY: z.string().min(1).optional()
+  TOTP_ENCRYPTION_KEY: z.string().min(1).optional(),
+  PAYMENT_HASH_SECRET: z.string().min(32).optional()
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV === "production" && !env.DATABASE_URL) {
     ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "DATABASE_URL is required in production" });
@@ -52,6 +53,7 @@ export interface Config {
   whatsapp?: WhatsAppConfig;
   webauthn?: WebAuthnConfig;
   totpEncryptionKey?: string;
+  paymentHashSecret?: string;
   trustProxy?: boolean;
   ipIntelUrl?: string;
   ipIntelApiKey?: string;
@@ -81,6 +83,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       otpTemplateLang: parsed.data.WHATSAPP_OTP_TEMPLATE_LANG
     },
     totpEncryptionKey: parsed.data.TOTP_ENCRYPTION_KEY,
+    paymentHashSecret: parsed.data.PAYMENT_HASH_SECRET,
     webauthn: {
       // Localhost defaults are development-only; production passkey
       // endpoints fail closed without an explicit RP ID and origins.

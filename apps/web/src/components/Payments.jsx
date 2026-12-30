@@ -88,7 +88,7 @@ export default function PaymentDetails() {
         <h3>How you get paid (workers)</h3>
         {methods.length === 0
           ? <p>No payout method saved yet. Add one below so you are ready
-            when payouts launch — this also completes your profile.</p>
+            when payouts launch.</p>
           : methods.map((m) => (
             <p key={m.id}>
               <strong>{m.type === 'upi' ? 'UPI' : 'Bank'}</strong> {m.masked}

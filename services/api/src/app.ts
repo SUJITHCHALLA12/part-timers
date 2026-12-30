@@ -144,7 +144,7 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     : undefined);
   app.use("/api/v1", savedJobsRouter(savedJobsRepository, jwtSecret ?? ""));
   const paymentsRepository = deps.paymentsRepository ?? (config.databaseUrl
-    ? new PgPaymentsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    ? new PgPaymentsRepository(getPool(config.databaseUrl, config.databaseUrlFallback), config.paymentHashSecret)
     : undefined);
   app.use("/api/v1", paymentsRouter(paymentsRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
