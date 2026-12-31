@@ -41,6 +41,8 @@ import { PgEarningsRepository, type EarningsRepository } from "./modules/earning
 import { earningsRouter } from "./modules/earnings/earnings.routes";
 import { PgConsentRepository, type ConsentRepository } from "./modules/consent/consent.repository";
 import { consentRouter } from "./modules/consent/consent.routes";
+import { PgAdminReportsRepository, type AdminReportsRepository } from "./modules/admin-reports/admin-reports.repository";
+import { adminReportsRouter } from "./modules/admin-reports/admin-reports.routes";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
@@ -59,6 +61,7 @@ export interface AppDeps {
   paymentsRepository?: PaymentsRepository;
   earningsRepository?: EarningsRepository;
   consentRepository?: ConsentRepository;
+  adminReportsRepository?: AdminReportsRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -168,6 +171,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgConsentRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", consentRouter(consentRepository, jwtSecret ?? ""));
+  const adminReportsRepository = deps.adminReportsRepository ?? (config.databaseUrl
+    ? new PgAdminReportsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", adminReportsRouter(adminReportsRepository, jwtSecret ?? "", config.adminUserIds ?? []));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;
