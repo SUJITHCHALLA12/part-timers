@@ -148,9 +148,9 @@ describe("guest job filter queries", () => {
     // Category filter matches the canonical slug plus legacy label
     // aliases still stored on older rows; area is a case-insensitive
     // substring match.
-    expect(params[0]).toEqual(
+    expect(params?.[0]).toEqual(
       expect.arrayContaining(["shop_helper", "retail", "office_help"]));
-    expect(params.slice(1)).toEqual(["%Tadipatri%", "day", 30000, 50000, 21]);
+    expect(params?.slice(1)).toEqual(["%Tadipatri%", "day", 30000, 50000, 21]);
     expect(text).not.toContain("phone");
   });
 
