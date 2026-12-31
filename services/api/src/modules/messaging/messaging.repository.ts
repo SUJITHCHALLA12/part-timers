@@ -101,10 +101,23 @@ function assertSendable(body: string): string {
   return trimmed;
 }
 
+/**
+ * Cursor time is epoch microseconds as a decimal string, never the
+ * API's ISO timestamp: Postgres timestamptz carries microseconds but
+ * Date/toISOString truncates to milliseconds, so an ISO cursor would
+ * skip (or repeat) messages sharing the cursor row's millisecond.
+ * The id breaks ties between rows at the exact same microsecond,
+ * giving (created_at, id) a total order to page through.
+ */
 interface Cursor { c: string; i: string }
 
-function encodeCursor(message: { created_at: string; id: string }): string {
-  return Buffer.from(JSON.stringify({ c: message.created_at, i: message.id }))
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// 9999-12-31T23:59:59.999999Z, the largest API-representable instant.
+const MAX_EPOCH_US = 253402300799999999n;
+
+function encodeCursor(createdUs: string, id: string): string {
+  return Buffer.from(JSON.stringify({ c: createdUs, i: id }))
     .toString("base64url");
 }
 
@@ -113,11 +126,24 @@ function decodeCursor(cursor: string | null): Cursor | null {
   try {
     const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString()) as Cursor;
     if (typeof parsed.c !== "string" || typeof parsed.i !== "string" ||
-        Number.isNaN(Date.parse(parsed.c))) throw new Error("bad cursor");
-    return parsed;
+        !UUID_RE.test(parsed.i)) throw new Error("bad cursor");
+    if (/^\d+$/.test(parsed.c)) {
+      const us = BigInt(parsed.c);
+      if (us > MAX_EPOCH_US) throw new Error("bad cursor");
+      return { c: us.toString(), i: parsed.i };
+    }
+    // Cursors issued before the microsecond format carried an ISO
+    // timestamp; honour them at millisecond precision rather than 400.
+    const ms = Date.parse(parsed.c);
+    if (Number.isNaN(ms) || ms < 0) throw new Error("bad cursor");
+    return { c: (BigInt(ms) * 1000n).toString(), i: parsed.i };
   } catch {
     throw new ApiError(400, "VALIDATION_ERROR", "Invalid cursor");
   }
+}
+
+function epochUsOf(date: Date): string {
+  return (BigInt(date.getTime()) * 1000n).toString();
 }
 
 type Row = Record<string, unknown>;
@@ -153,6 +179,18 @@ function toMessage(row: Row, userId: string): Message {
     body: String(row.body),
     read_at: row.read_at ? new Date(row.read_at as string).toISOString() : null,
     created_at: new Date(row.created_at as string).toISOString()
+  };
+}
+
+/** Stored message minus its internal microsecond cursor field. */
+function publicMessage(
+  message: Message & { created_us: string }, userId: string
+): Message {
+  return {
+    id: message.id, conversation_id: message.conversation_id,
+    sender_id: message.sender_id, mine: message.sender_id === userId,
+    body: message.body, read_at: message.read_at,
+    created_at: message.created_at
   };
 }
 
@@ -294,21 +332,28 @@ export class PgMessagingRepository implements MessagingRepository {
     const capped = Math.min(Math.max(limit, 1), 50);
     const before = decodeCursor(cursor);
     const result = await this.pool.query(
-      `SELECT id, conversation_id, sender_id, body, read_at, created_at
+      `SELECT id, conversation_id, sender_id, body, read_at, created_at,
+              round(extract(epoch from created_at) * 1000000)::bigint
+                AS created_us
        FROM messages
        WHERE conversation_id = $1
-         AND ($2::timestamptz IS NULL OR (created_at, id) < ($2, $3::uuid))
+         AND ($2::bigint IS NULL OR (created_at, id) <
+              (timestamptz 'epoch' + $2::bigint * interval '1 microsecond',
+               $3::uuid))
        ORDER BY created_at DESC, id DESC
        LIMIT $4`,
       [conversationId, before?.c ?? null, before?.i ?? null, capped + 1]);
-    const rows = (result.rows as Row[]).map((row) => toMessage(row, userId));
+    const rows = result.rows as Row[];
     const hasMore = rows.length > capped;
     const page = hasMore ? rows.slice(0, capped) : rows;
+    const oldest = page[page.length - 1];
     return {
       // Oldest first within the page, newest page first overall.
-      messages: [...page].reverse(),
-      next_cursor: hasMore && page.length > 0
-        ? encodeCursor(page[page.length - 1]) : null
+      messages: [...page].reverse().map((row) => toMessage(row, userId)),
+      // Cursor from the raw microsecond column, not the truncated
+      // ISO created_at in the mapped message.
+      next_cursor: hasMore && oldest
+        ? encodeCursor(String(oldest.created_us), String(oldest.id)) : null
     };
   }
 
@@ -395,7 +440,25 @@ export class MemoryMessagingRepository implements MessagingRepository {
   private conversations = new Map<string, Conversation & {
     worker_id: string; employer_id: string;
   }>();
-  private messages: Message[] = [];
+  // created_us mirrors the Postgres microsecond precision the cursor
+  // pages on; it is internal and stripped from every returned message.
+  private messages: Array<Message & { created_us: string }> = [];
+
+  /** Test hook: insert a message at an exact epoch-microsecond time. */
+  seedMessage(message: {
+    id?: string; conversation_id: string; sender_id: string;
+    body: string; created_us: string;
+  }): void {
+    const us = BigInt(message.created_us);
+    this.messages.push({
+      id: message.id ?? randomUUID(),
+      conversation_id: message.conversation_id,
+      sender_id: message.sender_id, mine: false, body: message.body,
+      read_at: null,
+      created_at: new Date(Number(us / 1000n)).toISOString(),
+      created_us: us.toString()
+    });
+  }
 
   private assertActive(userId: string): void {
     if (this.deletedUserIds.has(userId)) throw accountGone();
@@ -482,19 +545,24 @@ export class MemoryMessagingRepository implements MessagingRepository {
     this.party(userId, conversationId);
     const capped = Math.min(Math.max(limit, 1), 50);
     const before = decodeCursor(cursor);
+    const beforeUs = before ? BigInt(before.c) : null;
     const all = this.messages
       .filter((m) => m.conversation_id === conversationId)
-      .filter((m) => !before ||
-        m.created_at < before.c ||
-        (m.created_at === before.c && m.id < before.i))
-      .sort((a, b) => b.created_at.localeCompare(a.created_at) ||
-        b.id.localeCompare(a.id));
+      .filter((m) => beforeUs === null || !before ||
+        BigInt(m.created_us) < beforeUs ||
+        (BigInt(m.created_us) === beforeUs && m.id < before.i))
+      .sort((a, b) => {
+        const byTime = BigInt(b.created_us) - BigInt(a.created_us);
+        return byTime !== 0n ? (byTime > 0n ? 1 : -1)
+          : b.id.localeCompare(a.id);
+      });
     const page = all.slice(0, capped);
+    const oldest = page[page.length - 1];
     return {
       messages: [...page].reverse()
-        .map((m) => ({ ...m, mine: m.sender_id === userId })),
-      next_cursor: all.length > capped && page.length > 0
-        ? encodeCursor(page[page.length - 1]) : null
+        .map((m) => publicMessage(m, userId)),
+      next_cursor: all.length > capped && oldest
+        ? encodeCursor(oldest.created_us, oldest.id) : null
     };
   }
 
@@ -510,15 +578,16 @@ export class MemoryMessagingRepository implements MessagingRepository {
       ? conversation.employer_id : conversation.worker_id;
     if (this.deletedUserIds.has(otherId)) throw deletedOther();
     this.assertNotBlocked(userId, otherId);
-    const message: Message = {
+    const now = new Date();
+    const message: Message & { created_us: string } = {
       id: randomUUID(), conversation_id: conversationId, sender_id: userId,
       mine: true, body: text, read_at: null,
-      created_at: new Date().toISOString()
+      created_at: now.toISOString(), created_us: epochUsOf(now)
     };
     this.messages.push(message);
     this.refresh(conversation);
     this.notifications.push({ user_id: otherId, type: "message_received" });
-    return { ...message };
+    return publicMessage(message, userId);
   }
 
   async markRead(userId: string, conversationId: string) {
