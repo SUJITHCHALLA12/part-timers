@@ -89,12 +89,12 @@ void main() {
       description: 'Counter help',
       payRupees: '150.50',
       payPeriod: 'hour',
-      area: 'Tadipatri',
       headcount: 2,
     );
     expect(input.problem, isNull);
     final json = input.toJson();
     expect(json['pay_amount_paise'], 15050);
+    expect(json.containsKey('area'), isFalse);
     expect(json.containsKey('lat'), isFalse);
     expect(json.containsKey('lng'), isFalse);
 
@@ -104,7 +104,6 @@ void main() {
       description: '',
       payRupees: '0',
       payPeriod: 'hour',
-      area: '',
       headcount: 0,
     );
     expect(bad.problem, isNotNull);

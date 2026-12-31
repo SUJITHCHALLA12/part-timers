@@ -634,7 +634,6 @@ class _EditJobDialogState extends ConsumerState<_EditJobDialog> {
       description: desc.text,
       payRupees: pay.text,
       payPeriod: period,
-      area: area.text,
       headcount: headcount,
     );
     final problem = input.problem;
@@ -724,9 +723,15 @@ class _EditJobDialogState extends ConsumerState<_EditJobDialog> {
             ]),
             const SizedBox(height: 12),
             TextField(
-                controller: area,
-                decoration: const InputDecoration(
-                    labelText: 'Area (workers see area only)')),
+              controller: area,
+              readOnly: true,
+              decoration: const InputDecoration(
+                labelText: 'Area',
+                helperText: 'Area and location cannot be changed here, '
+                    'so nearby matching stays correct. Post a new job '
+                    'to move it.',
+              ),
+            ),
             const SizedBox(height: 12),
             Row(children: [
               const Text('Workers needed'),
@@ -1017,6 +1022,7 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
             ),
             if (applicant.canComplete || applicant.canRate)
               OutcomeRatingActions(
+                key: ValueKey(applicant.id),
                 applicationId: applicant.id,
                 status: applicant.status,
                 isEmployer: true,

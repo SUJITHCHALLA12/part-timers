@@ -182,9 +182,9 @@ class JobApplicant {
 }
 
 /// Payload building and validation for editing an open job via
-/// PATCH /api/v1/jobs/:jobId. Location is left untouched: the edit
-/// form does not collect coordinates, and the API keeps the saved
-/// point when lat/lng are omitted.
+/// PATCH /api/v1/jobs/:jobId. Area and location are left untouched:
+/// the edit form does not collect coordinates, and changing only the
+/// displayed area would leave nearby search using the old point.
 class EditJobInput {
   const EditJobInput({
     required this.title,
@@ -192,11 +192,10 @@ class EditJobInput {
     required this.description,
     required this.payRupees,
     required this.payPeriod,
-    required this.area,
     required this.headcount,
   });
 
-  final String title, category, description, payRupees, payPeriod, area;
+  final String title, category, description, payRupees, payPeriod;
   final int headcount;
 
   String? get problem {
@@ -208,7 +207,6 @@ class EditJobInput {
     if (pay == null || pay <= 0) {
       return 'Add pay as a number above zero, e.g. 150.';
     }
-    if (area.trim().isEmpty) return 'Add the area where the work is.';
     if (headcount < 1 || headcount > 100) {
       return 'Workers needed must be 1 to 100.';
     }
@@ -222,7 +220,6 @@ class EditJobInput {
         // Money is integer paise everywhere; never send float rupees.
         'pay_amount_paise': (double.parse(payRupees.trim()) * 100).round(),
         'pay_period': payPeriod,
-        'area': area.trim(),
         'headcount': headcount,
       };
 }

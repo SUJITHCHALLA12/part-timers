@@ -295,6 +295,7 @@ class ApplicationsScreen extends ConsumerWidget {
                             if (application.canComplete ||
                                 application.canRate)
                               OutcomeRatingActions(
+                                key: ValueKey(application.id),
                                 applicationId: application.id,
                                 status: application.status,
                                 isEmployer: false,

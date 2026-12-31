@@ -83,7 +83,13 @@ class _OutcomeRatingActionsState extends ConsumerState<OutcomeRatingActions> {
   @override
   void didUpdateWidget(OutcomeRatingActions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.status == 'completed' && _ratings == null) {
+    if (widget.applicationId != oldWidget.applicationId) {
+      // A reused slot in an unkeyed list must never show or post the
+      // previous application's ratings or draft.
+      _score = 0;
+      _comment.clear();
+      _ratings = widget.status == 'completed' ? _loadRatings() : null;
+    } else if (widget.status == 'completed' && _ratings == null) {
       _ratings = _loadRatings();
     }
   }

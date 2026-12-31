@@ -144,7 +144,14 @@ class GuestJobDetail extends ConsumerWidget {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: FilledButton(onPressed: () => _apply(context, ref), child: const Text('Apply')),
+          child: job.status == 'open'
+              ? FilledButton(
+                  onPressed: () => _apply(context, ref),
+                  child: const Text('Apply'))
+              : FilledButton(
+                  onPressed: null,
+                  child: Text(
+                      'This job is ${job.statusLabel.toLowerCase()}')),
         ),
       ),
     );

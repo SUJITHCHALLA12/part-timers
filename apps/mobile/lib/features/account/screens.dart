@@ -336,9 +336,10 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('This permanently deletes your account, profile, '
-              'applications, saved jobs and payment details. It cannot '
-              'be undone.'),
+          const Text('This permanently deletes your account, profile '
+              'and payment details, closes your open jobs and withdraws '
+              'your open applications. Past job history is kept without '
+              'your name or phone number. It cannot be undone.'),
           const SizedBox(height: 12),
           TextField(
             controller: _confirm,
