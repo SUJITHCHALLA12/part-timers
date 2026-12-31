@@ -27,6 +27,8 @@ import { PgApplicationsRepository, type ApplicationsRepository } from "./modules
 import { applicationsRouter } from "./modules/applications/applications.routes";
 import { PgNotificationsRepository, type NotificationsRepository } from "./modules/notifications/notifications.repository";
 import { notificationsRouter } from "./modules/notifications/notifications.routes";
+import { PgMessagingRepository, type MessagingRepository } from "./modules/messaging/messaging.repository";
+import { messagingRouter } from "./modules/messaging/messaging.routes";
 import { PgPasskeyRepository, type PasskeyRepository } from "./modules/auth/passkey.repository";
 import { passkeyRouter } from "./modules/auth/passkey.routes";
 import { PasskeyService, type WebAuthnLib } from "./modules/auth/passkey.service";
@@ -35,8 +37,6 @@ import { totpRouter } from "./modules/auth/totp.routes";
 import { PgPaymentsRepository, type PaymentsRepository } from "./modules/payments/payments.repository";
 import { paymentsRouter } from "./modules/payments/payments.routes";
 import { TotpService } from "./modules/auth/totp.service";
-import { PgMessagingRepository, type MessagingRepository } from "./modules/messaging/messaging.repository";
-import { messagingRouter } from "./modules/messaging/messaging.routes";
 import { PgEarningsRepository, type EarningsRepository } from "./modules/earnings/earnings.repository";
 import { earningsRouter } from "./modules/earnings/earnings.routes";
 
@@ -48,13 +48,13 @@ export interface AppDeps {
   profilesV1Repository?: ProfilesV1Repository;
   applicationsRepository?: ApplicationsRepository;
   notificationsRepository?: NotificationsRepository;
+  messagingRepository?: MessagingRepository;
   employerJobsRepository?: EmployerJobsRepository;
   savedJobsRepository?: SavedJobsRepository;
   passkeyRepository?: PasskeyRepository;
   webAuthnLib?: WebAuthnLib;
   totpRepository?: TotpRepository;
   paymentsRepository?: PaymentsRepository;
-  messagingRepository?: MessagingRepository;
   earningsRepository?: EarningsRepository;
 }
 
@@ -141,6 +141,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgNotificationsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", notificationsRouter(notificationsRepository, jwtSecret ?? ""));
+  const messagingRepository = deps.messagingRepository ?? (config.databaseUrl
+    ? new PgMessagingRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", messagingRouter(messagingRepository, jwtSecret ?? ""));
   const employerJobsRepository = deps.employerJobsRepository ?? (config.databaseUrl
     ? new PgJobsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
@@ -153,10 +157,6 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgPaymentsRepository(getPool(config.databaseUrl, config.databaseUrlFallback), config.paymentHashSecret)
     : undefined);
   app.use("/api/v1", paymentsRouter(paymentsRepository, jwtSecret ?? ""));
-  const messagingRepository = deps.messagingRepository ?? (config.databaseUrl
-    ? new PgMessagingRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
-    : undefined);
-  app.use("/api/v1", messagingRouter(messagingRepository, jwtSecret ?? ""));
   const earningsRepository = deps.earningsRepository ?? (config.databaseUrl
     ? new PgEarningsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
