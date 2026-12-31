@@ -20,8 +20,11 @@ function fakePool(status: string, hiredCount = 0) {
         hired_count: hiredCount
       }] };
     }
-    if (text.includes("SELECT employer_id, status, category FROM jobs")) {
-      return { rows: [{ employer_id: EMPLOYER, status, category: "Shop helper" }] };
+    if (text.includes("SELECT employer_id, status, category, title, description FROM jobs")) {
+      return { rows: [{
+        employer_id: EMPLOYER, status, category: "Shop helper",
+        title: "Stock helper", description: ""
+      }] };
     }
     if (text.includes("INSERT INTO jobs")) return { rows: [{ id: NEW_JOB }] };
     if (text.includes("COUNT(a.id)")) {
