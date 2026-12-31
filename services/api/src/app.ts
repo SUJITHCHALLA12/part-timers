@@ -35,6 +35,8 @@ import { totpRouter } from "./modules/auth/totp.routes";
 import { PgPaymentsRepository, type PaymentsRepository } from "./modules/payments/payments.repository";
 import { paymentsRouter } from "./modules/payments/payments.routes";
 import { TotpService } from "./modules/auth/totp.service";
+import { PgMessagingRepository, type MessagingRepository } from "./modules/messaging/messaging.repository";
+import { messagingRouter } from "./modules/messaging/messaging.routes";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
@@ -50,6 +52,7 @@ export interface AppDeps {
   webAuthnLib?: WebAuthnLib;
   totpRepository?: TotpRepository;
   paymentsRepository?: PaymentsRepository;
+  messagingRepository?: MessagingRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -147,6 +150,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgPaymentsRepository(getPool(config.databaseUrl, config.databaseUrlFallback), config.paymentHashSecret)
     : undefined);
   app.use("/api/v1", paymentsRouter(paymentsRepository, jwtSecret ?? ""));
+  const messagingRepository = deps.messagingRepository ?? (config.databaseUrl
+    ? new PgMessagingRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", messagingRouter(messagingRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;
