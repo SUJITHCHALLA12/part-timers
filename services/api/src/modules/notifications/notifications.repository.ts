@@ -5,7 +5,7 @@ import { ApiError } from "../../errors";
 export type NotificationType =
   | "application_received" | "application_shortlisted" | "offer_received"
   | "application_rejected" | "offer_accepted" | "offer_declined"
-  | "application_withdrawn";
+  | "application_withdrawn" | "message_received";
 
 export interface Notification {
   id: string;
