@@ -105,7 +105,7 @@ class _GuestHomeState extends ConsumerState<GuestHome> {
               child: Text('Kinds of part-time work', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
           SizedBox(height: 104, child: ListView(scrollDirection: Axis.horizontal, children: [
             for (final (name, icon, term) in workKinds)
-              _CategoryTile(name: name, icon: icon, active: kind == term,
+              CategoryTile(name: name, icon: icon, active: kind == term,
                   onTap: () => setState(() { kind = kind == term ? null : term;
                       query = (q: kind ?? '', category: null, lat: query.lat, lng: query.lng); })),
           ])),
@@ -142,8 +142,8 @@ class _GuestHomeState extends ConsumerState<GuestHome> {
 }
 
 /// Category tile: small icon image, name below, edge glow when selected.
-class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({required this.name, required this.icon, required this.active, required this.onTap});
+class CategoryTile extends StatelessWidget {
+  const CategoryTile({required this.name, required this.icon, required this.active, required this.onTap});
   final String name; final IconData icon; final bool active; final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {

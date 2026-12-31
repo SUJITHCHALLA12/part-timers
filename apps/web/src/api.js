@@ -101,6 +101,12 @@ export async function ensureBothRole(user) {
 
 export const fetchMyApplications = async () =>
   (await authed('/api/v1/applications/me')).data ?? [];
+export const fetchSavedJobs = async () =>
+  (await authed('/api/v1/me/saved-jobs')).data ?? [];
+export const saveJob = async (jobId) =>
+  (await authed(`/api/v1/jobs/${jobId}/save`, { method: 'POST' })).data;
+export const unsaveJob = async (jobId) =>
+  (await authed(`/api/v1/jobs/${jobId}/save`, { method: 'DELETE' })).data;
 export const applyToJob = async (jobId) =>
   (await authed(`/api/v1/jobs/${jobId}/applications`, { method: 'POST' })).data;
 export const withdrawApplication = async (id) =>
@@ -187,3 +193,45 @@ export const deletePayoutMethod = async (id) =>
 export const saveBillingProfile = (body) => put('/api/v1/me/billing-profile', body);
 export const deleteBillingProfile = async () =>
   (await authed('/api/v1/me/billing-profile', { method: 'DELETE' })).data;
+
+export const fetchNotifications = async (limit = 50) =>
+  (await authed(`/api/v1/notifications?limit=${limit}`)).data ?? [];
+export const fetchUnreadCount = async () =>
+  (await authed('/api/v1/notifications/unread-count')).data?.unread ?? 0;
+export const markNotificationRead = async (id) =>
+  (await authed(`/api/v1/notifications/${id}/read`, { method: 'PATCH' })).data;
+export const markAllNotificationsRead = async () =>
+  (await authed('/api/v1/notifications/read-all', { method: 'POST' })).data;
+
+/** Either party confirms completion; only the employer marks a no-show. */
+export const recordOutcome = async (applicationId, outcome) =>
+  (await authed(`/api/v1/applications/${applicationId}/outcome`, {
+    method: 'POST', body: JSON.stringify({ outcome }),
+  })).data;
+export const rateApplication = async (applicationId, score, comment) =>
+  (await authed(`/api/v1/applications/${applicationId}/rating`, {
+    method: 'POST',
+    body: JSON.stringify(comment ? { score, comment } : { score }),
+  })).data;
+export const fetchRatings = async (applicationId) =>
+  (await authed(`/api/v1/applications/${applicationId}/ratings`)).data ?? [];
+
+/** Edit is open jobs only; repost clones a closed job as a fresh open one. */
+export const editJob = async (jobId, patch) =>
+  (await authed(`/api/v1/jobs/${jobId}`, {
+    method: 'PATCH', body: JSON.stringify(patch),
+  })).data;
+export const repostJob = async (jobId) =>
+  (await authed(`/api/v1/jobs/${jobId}/repost`, { method: 'POST' })).data;
+export const closeJob = async (jobId) =>
+  (await authed(`/api/v1/jobs/${jobId}/status`, {
+    method: 'PATCH', body: JSON.stringify({ status: 'closed' }),
+  })).data;
+
+/** Irreversible. The API requires the literal confirmation and revokes sessions. */
+export async function deleteAccount() {
+  await authed('/api/v1/auth/me', {
+    method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }),
+  });
+  clearSession();
+}
