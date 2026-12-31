@@ -40,6 +40,8 @@ class WorkerApplication {
         'shortlisted' => 'Shortlisted',
         'offered' => 'Offer received',
         'hired' => 'Hired',
+        'completed' => 'Completed',
+        'no_show' => 'No-show',
         'rejected' => 'Rejected',
         'withdrawn' => 'Withdrawn',
         'declined' => 'Offer declined',
@@ -49,6 +51,8 @@ class WorkerApplication {
   bool get canWithdraw => status == 'applied' || status == 'shortlisted';
   bool get canRespondToOffer => status == 'offered';
   bool get canRevealContact => status == 'hired';
+  bool get canComplete => status == 'hired';
+  bool get canRate => status == 'completed';
 
   String get pay {
     final rupees = payAmountPaise / 100;

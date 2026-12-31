@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../applications/contact.dart';
+import '../applications/outcome.dart';
 import '../auth/session.dart';
 import '../profiles/screens.dart' show PhotoAvatar, employerPostReady;
 import '../stub/stub_data.dart' show StateBlock;
@@ -395,7 +396,9 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
 
 /// Screen 11 — my posted jobs from GET /api/v1/employer/jobs.
 /// Tap a job to review its applicants; closing goes through
-/// PATCH /api/v1/jobs/:jobId/status. Edit/repost are not available yet.
+/// PATCH /api/v1/jobs/:jobId/status, editing an open job through
+/// PATCH /api/v1/jobs/:jobId, and reposting a closed/filled job
+/// through POST /api/v1/jobs/:jobId/repost.
 class MyPostsScreen extends ConsumerWidget {
   const MyPostsScreen({super.key});
   @override
@@ -476,19 +479,23 @@ class MyPostsScreen extends ConsumerWidget {
                               context.push('/applicants/${job.id}', extra: job);
                             } else if (value == 'close') {
                               _closeJob(context, ref, job);
+                            } else if (value == 'edit') {
+                              _editJob(context, ref, job);
+                            } else if (value == 'repost') {
+                              _repostJob(context, ref, job);
                             }
                           },
                           itemBuilder: (_) => [
                             const PopupMenuItem(
                                 value: 'applicants', child: Text('View applicants')),
-                            if (!job.isClosed)
+                            if (job.isOpen) ...[
+                              const PopupMenuItem(
+                                  value: 'edit', child: Text('Edit job')),
                               const PopupMenuItem(
                                   value: 'close', child: Text('Close post')),
-                            const PopupMenuItem(
-                              value: 'edit',
-                              enabled: false,
-                              child: Text('Edit / repost (not available yet)'),
-                            ),
+                            ] else
+                              const PopupMenuItem(
+                                  value: 'repost', child: Text('Repost job')),
                           ],
                         ),
                         onTap: () =>
@@ -539,6 +546,234 @@ class MyPostsScreen extends ConsumerWidget {
             .showSnackBar(SnackBar(content: Text(errorText(error))));
       }
     }
+  }
+
+  Future<void> _editJob(
+      BuildContext context, WidgetRef ref, EmployerJob job) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => _EditJobDialog(job: job),
+    );
+    if (saved == true) ref.invalidate(employerJobsProvider);
+  }
+
+  Future<void> _repostJob(
+      BuildContext context, WidgetRef ref, EmployerJob job) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Repost this job?'),
+        content: Text(
+            '"${job.title}" will be posted again as a new open job. '
+            'Past applicants do not carry over.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Repost job')),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref
+          .read(sessionProvider.notifier)
+          .postAuthed('/api/v1/jobs/${job.id}/repost');
+      ref.invalidate(employerJobsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Job reposted. Nearby workers can apply.')));
+      }
+    } catch (error) {
+      ref.invalidate(employerJobsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
+    }
+  }
+}
+
+/// Edit form for an open job (PATCH /api/v1/jobs/:jobId). Location is
+/// not collected here, so the saved point stays as it is.
+class _EditJobDialog extends ConsumerStatefulWidget {
+  const _EditJobDialog({required this.job});
+  final EmployerJob job;
+  @override
+  ConsumerState<_EditJobDialog> createState() => _EditJobDialogState();
+}
+
+class _EditJobDialogState extends ConsumerState<_EditJobDialog> {
+  late final title = TextEditingController(text: widget.job.title);
+  late final pay = TextEditingController(
+      text: widget.job.payAmountPaise % 100 == 0
+          ? '${widget.job.payAmountPaise ~/ 100}'
+          : (widget.job.payAmountPaise / 100).toStringAsFixed(2));
+  late final area = TextEditingController(text: widget.job.area);
+  late final desc = TextEditingController(text: widget.job.description);
+  late String category = widget.job.category;
+  late String period = widget.job.payPeriod;
+  late int headcount = widget.job.headcount;
+  String? error;
+  bool saving = false;
+
+  @override
+  void dispose() {
+    for (final c in [title, pay, area, desc]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final input = EditJobInput(
+      title: title.text,
+      category: category,
+      description: desc.text,
+      payRupees: pay.text,
+      payPeriod: period,
+      area: area.text,
+      headcount: headcount,
+    );
+    final problem = input.problem;
+    if (problem != null) {
+      setState(() => error = problem);
+      return;
+    }
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).patchAuthed(
+            '/api/v1/jobs/${widget.job.id}',
+            data: input.toJson(),
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Job updated.')));
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = <String>{
+      category,
+      'shop_helper',
+      'cooking',
+      'delivery',
+      'tutoring',
+      'cleaning',
+      'event',
+      'driving',
+      'care',
+      'farm',
+      'construction',
+      'other',
+    }.toList();
+    return AlertDialog(
+      title: const Text('Edit job'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+                controller: title,
+                decoration: const InputDecoration(labelText: 'Job title')),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: category,
+              decoration: const InputDecoration(labelText: 'Category'),
+              items: [
+                for (final c in categories)
+                  DropdownMenuItem(value: c, child: Text(c)),
+              ],
+              onChanged: (v) => setState(() => category = v ?? category),
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: pay,
+                  keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true),
+                  decoration: const InputDecoration(labelText: 'Pay (₹)'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: period,
+                  decoration: const InputDecoration(labelText: 'Per'),
+                  items: [
+                    for (final p in const ['hour', 'day', 'shift', 'month'])
+                      DropdownMenuItem(value: p, child: Text(p)),
+                  ],
+                  onChanged: (v) => setState(() => period = v ?? period),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            TextField(
+                controller: area,
+                decoration: const InputDecoration(
+                    labelText: 'Area (workers see area only)')),
+            const SizedBox(height: 12),
+            Row(children: [
+              const Text('Workers needed'),
+              const Spacer(),
+              IconButton(
+                onPressed: headcount > 1
+                    ? () => setState(() => headcount--)
+                    : null,
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              Text('$headcount'),
+              IconButton(
+                onPressed: headcount < 100
+                    ? () => setState(() => headcount++)
+                    : null,
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ]),
+            TextField(
+              controller: desc,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'About the work'),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 12),
+              Text(error!,
+                  style:
+                      TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: saving ? null : () => Navigator.pop(context, false),
+            child: const Text('Cancel')),
+        FilledButton(
+          onPressed: saving ? null : _save,
+          child: saving
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Save changes'),
+        ),
+      ],
+    );
   }
 }
 
@@ -717,58 +952,83 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
   Widget _applicantCard(JobApplicant applicant) {
     final busy = _busy.contains(applicant.id);
     return Card(
-      child: ListTile(
-        leading: PhotoAvatar(photoUrl: applicant.workerPhotoUrl,
-            name: applicant.workerName, radius: 20),
-        title: Text(applicant.displayName),
-        subtitle: Text(
-          '${applicant.displayArea} · ${applicant.statusLabel}\n'
-          'Applied ${_date(applicant.createdAt)}',
-        ),
-        isThreeLine: true,
-        trailing: busy
-            ? const SizedBox(
-                width: 20, height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2))
-            : PopupMenuButton<String>(
-                onSelected: (value) {
-                  if (value == 'profile') {
-                    context.push('/applicant-profile/${applicant.id}');
-                  } else if (value == 'contact') {
-                    _revealContact(applicant);
-                  } else {
-                    _act(applicant, value);
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                PhotoAvatar(
+                    photoUrl: applicant.workerPhotoUrl,
+                    name: applicant.workerName,
+                    radius: 20),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(applicant.displayName,
+                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        '${applicant.displayArea} · ${applicant.statusLabel}\n'
+                        'Applied ${_date(applicant.createdAt)}',
+                      ),
+                    ],
+                  ),
+                ),
+                if (busy)
+                  const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                else
+                  PopupMenuButton<String>(
+                    onSelected: (value) {
+                      if (value == 'profile') {
+                        context.push('/applicant-profile/${applicant.id}');
+                      } else if (value == 'contact') {
+                        _revealContact(applicant);
+                      } else {
+                        _act(applicant, value);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                          value: 'profile', child: Text('View profile')),
+                      if (applicant.canShortlist)
+                        const PopupMenuItem(
+                            value: 'shortlisted', child: Text('Shortlist')),
+                      if (applicant.canOffer)
+                        const PopupMenuItem(
+                            value: 'offered', child: Text('Send offer')),
+                      if (applicant.canReject)
+                        PopupMenuItem(
+                            value: 'rejected',
+                            child: Text(applicant.status == 'offered'
+                                ? 'Withdraw offer'
+                                : 'Reject')),
+                      if (applicant.canRevealContact)
+                        const PopupMenuItem(
+                            value: 'contact', child: Text('Show contact')),
+                    ],
+                  ),
+              ],
+            ),
+            if (applicant.canComplete || applicant.canRate)
+              OutcomeRatingActions(
+                applicationId: applicant.id,
+                status: applicant.status,
+                isEmployer: true,
+                onChanged: () {
+                  if (widget.jobId != null) {
+                    ref.invalidate(jobApplicantsProvider(widget.jobId!));
                   }
+                  ref.invalidate(employerJobsProvider);
                 },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                      value: 'profile', child: Text('View profile')),
-                  if (applicant.canShortlist)
-                    const PopupMenuItem(
-                        value: 'shortlisted', child: Text('Shortlist')),
-                  if (applicant.canOffer)
-                    const PopupMenuItem(
-                        value: 'offered', child: Text('Send offer')),
-                  if (applicant.canReject)
-                    PopupMenuItem(
-                        value: 'rejected',
-                        child: Text(applicant.status == 'offered'
-                            ? 'Withdraw offer'
-                            : 'Reject')),
-                  if (applicant.canRevealContact)
-                    const PopupMenuItem(
-                        value: 'contact', child: Text('Show contact')),
-                  if (!applicant.canShortlist &&
-                      !applicant.canOffer &&
-                      !applicant.canReject &&
-                      !applicant.canRevealContact)
-                    const PopupMenuItem(
-                      value: 'none',
-                      enabled: false,
-                      child: Text('No actions available'),
-                    ),
-                ],
               ),
+          ],
+        ),
       ),
     );
   }

@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../jobs/data.dart';
 
-typedef User = ({String? name, String? role});
+typedef User = ({String? id, String? name, String? role});
 
 const _store = FlutterSecureStorage();
 const _access = 'v2_access', _refresh = 'v2_refresh';
@@ -21,7 +21,7 @@ final sessionProvider = AsyncNotifierProvider<Session, User?>(Session.new);
 /// null means signed out.
 class Session extends AsyncNotifier<User?> {
   Dio get _dio => ref.read(dioProvider);
-  User _user(Object? u) => (name: (u as Map)['display_name'] as String?, role: u['role'] as String?);
+  User _user(Object? u) => (id: (u as Map)['id'] as String?, name: u['display_name'] as String?, role: u['role'] as String?);
 
   @override
   Future<User?> build() async {
@@ -32,7 +32,7 @@ class Session extends AsyncNotifier<User?> {
       return _user(res.data['user']);
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) return _rotate();
-      return (name: null, role: null); // offline: keep the session
+      return (id: null, name: null, role: null); // offline: keep the session
     }
   }
 
@@ -43,7 +43,7 @@ class Session extends AsyncNotifier<User?> {
       final res = await _dio.post('/api/v1/auth/refresh', data: {'refresh_token': token});
       return await _save(res.data as Map);
     } on DioException catch (e) {
-      if (e.response?.statusCode != 401) return (name: null, role: null);
+      if (e.response?.statusCode != 401) return (id: null, name: null, role: null);
       await _clear();
       return null;
     }
@@ -127,8 +127,9 @@ class Session extends AsyncNotifier<User?> {
   Future<Response<T>> putAuthed<T>(String path, {Object? data}) =>
       requestAuthed((options) => _dio.put<T>(path, data: data, options: options));
 
-  Future<Response<T>> deleteAuthed<T>(String path) =>
-      requestAuthed((options) => _dio.delete<T>(path, options: options));
+  Future<Response<T>> deleteAuthed<T>(String path, {Object? data}) =>
+      requestAuthed(
+          (options) => _dio.delete<T>(path, data: data, options: options));
 
   /// Upload raw image bytes (profile photo); content type from the file.
   Future<Response<Map<String, dynamic>>> putBytesAuthed(
@@ -154,7 +155,18 @@ class Session extends AsyncNotifier<User?> {
 
   void updateDisplayName(String name) {
     final current = state.valueOrNull;
-    if (current != null) state = AsyncData((name: name, role: current.role));
+    if (current != null) {
+      state = AsyncData((id: current.id, name: name, role: current.role));
+    }
+  }
+
+  /// Permanently deletes the account (DELETE /api/v1/auth/me). The
+  /// server requires the literal confirmation; local tokens are
+  /// cleared only after it accepts, so a refusal keeps the session.
+  Future<void> deleteAccount() async {
+    await deleteAuthed('/api/v1/auth/me', data: {'confirm': 'DELETE'});
+    await _clear();
+    state = const AsyncData(null);
   }
 
   Future<void> signOut() async {

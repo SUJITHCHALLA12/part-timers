@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
 import '../stub/stub_data.dart';
+import 'notifications.dart';
 
 /// Screen 13 — messages. Honest labelled stub, no backend yet.
 class MessagesScreen extends StatelessWidget {
@@ -20,19 +21,138 @@ class MessagesScreen extends StatelessWidget {
       );
 }
 
-/// Screen 14 — notifications. Honest labelled stub (FCM is Phase 6).
-class NotificationsScreen extends StatelessWidget {
+/// Screen 14 — notifications from GET /api/v1/notifications. Tapping
+/// one marks it read (PATCH .../:id/read) and opens the relevant
+/// list; "Mark all read" posts to .../read-all.
+class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
+
+  Future<void> _open(
+      BuildContext context, WidgetRef ref, AppNotification n) async {
+    try {
+      await ref.read(notificationsProvider.notifier).markRead(n.id);
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
+    }
+    if (n.route != null && context.mounted) context.push(n.route!);
+  }
+
+  Future<void> _markAll(BuildContext context, WidgetRef ref) async {
+    try {
+      await ref.read(notificationsProvider.notifier).markAllRead();
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
+    }
+  }
+
+  String _when(DateTime at) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(at.year, at.month, at.day);
+    if (day == today) return 'Today';
+    if (today.difference(day).inDays == 1) return 'Yesterday';
+    return '${at.day}/${at.month}/${at.year}';
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Notifications')),
-        body: const StateBlock(
-          icon: Icons.notifications_outlined,
-          title: 'No notifications yet',
-          text: 'Application updates, hires and job reminders will appear '
-              'here when notifications launch.',
-        ),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+    final user = session.valueOrNull;
+    final notifications = ref.watch(notificationsProvider);
+    final hasUnread =
+        notifications.valueOrNull?.any((n) => n.unread) ?? false;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Notifications'),
+        actions: [
+          if (user != null && hasUnread)
+            TextButton(
+              onPressed: () => _markAll(context, ref),
+              child: const Text('Mark all read',
+                  style: TextStyle(color: Colors.white)),
+            ),
+        ],
+      ),
+      body: session.isLoading && user == null
+          ? const Center(child: CircularProgressIndicator())
+          : user == null
+              ? StateBlock(
+                  icon: Icons.lock_outline,
+                  title: 'Sign in to see notifications',
+                  text: 'Application updates and offers for your account '
+                      'will appear here.',
+                  action: 'Sign in',
+                  onAction: () => context.push('/login'),
+                )
+              : RefreshIndicator(
+                  onRefresh: () async {
+                    ref.invalidate(unreadNotificationsProvider);
+                    await ref.refresh(notificationsProvider.future);
+                  },
+                  child: notifications.when(
+                    loading: () => ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      children: const [
+                        Center(child: CircularProgressIndicator()),
+                        SizedBox(height: 8),
+                        Text('Loading notifications. This can take a '
+                            'while on slow networks.'),
+                      ],
+                    ),
+                    error: (error, _) => StateBlock(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'Could not load notifications',
+                      text: errorText(error),
+                      action: 'Try again',
+                      onAction: () => ref.invalidate(notificationsProvider),
+                    ),
+                    data: (list) => list.isEmpty
+                        ? const StateBlock(
+                            icon: Icons.notifications_outlined,
+                            title: 'No notifications yet',
+                            text: 'Application updates, offers and hires '
+                                'will appear here.',
+                          )
+                        : ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              for (final n in list)
+                                Card(
+                                  child: ListTile(
+                                    leading: Icon(
+                                      n.unread
+                                          ? Icons.notifications
+                                          : Icons.notifications_outlined,
+                                    ),
+                                    title: Text(n.title,
+                                        style: TextStyle(
+                                          fontWeight: n.unread
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                        )),
+                                    subtitle: Text(
+                                        '${n.body}\n${_when(n.createdAt)}'),
+                                    isThreeLine: true,
+                                    trailing: n.route == null
+                                        ? null
+                                        : const Icon(Icons.chevron_right),
+                                    onTap: () => _open(context, ref, n),
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                ),
+    );
+  }
 }
 
 /// Screen 16 — earnings. Honest empty state, no fake numbers.
@@ -50,15 +170,45 @@ class EarningsScreen extends StatelessWidget {
       );
 }
 
-/// Screen 15 — settings: profile, role switch, sign out (mixed real/stub).
+String _roleLabel(String? role) => switch (role) {
+      'worker' => 'Find work',
+      'employer' => 'Hire help',
+      'both' => 'Find work and hire help',
+      _ => 'Signed in',
+    };
+
+/// Screen 15 — settings: profile, sign out, account deletion.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => const _DeleteAccountDialog(),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(sessionProvider.notifier).deleteAccount();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Your account has been deleted.')));
+        context.go('/');
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
-    final stub = ref.watch(stubProvider);
     final user = session.valueOrNull;
-    final name = stub.profile.name.isNotEmpty ? stub.profile.name : user?.name;
+    final unread =
+        ref.watch(unreadNotificationsProvider).valueOrNull ?? 0;
+    final name = user?.name;
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -68,28 +218,20 @@ class SettingsScreen extends ConsumerWidget {
           title: Text(name == null || name.isEmpty ? 'Guest' : name),
           subtitle: Text(user == null
               ? 'Browsing without signing in'
-              : 'Signed in · ${stub.profile.role}${stub.profile.area.isEmpty ? '' : ' · ${stub.profile.area}'}'),
+              : _roleLabel(user.role)),
           trailing: user == null
-              ? FilledButton(onPressed: () => context.push('/login'), child: const Text('Sign in'))
+              ? FilledButton(
+                  onPressed: () => context.push('/login'),
+                  child: const Text('Sign in'))
               : null,
         )),
-        const SizedBox(height: 8),
-        const Text('I am here to'),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, children: [
-          for (final r in const [('worker', 'Find work'), ('employer', 'Hire help'), ('both', 'Both')])
-            ChoiceChip(
-              label: Text(r.$2),
-              selected: stub.profile.role == r.$1,
-              onSelected: (_) => ref.read(stubProvider.notifier).setRole(r.$1),
-            ),
-        ]),
         const SizedBox(height: 16),
         Card(child: Column(children: [
           ListTile(
             leading: const Icon(Icons.person_outline),
             title: const Text('Edit profile'),
-            subtitle: const Text('Quick start, worker and employer profiles, availability'),
+            subtitle: const Text(
+                'Quick start, worker and employer profiles, availability'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/my-profile'),
           ),
@@ -108,7 +250,8 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.work_outline),
             title: const Text('Hire help'),
-            subtitle: const Text('Employer dashboard, post a job, applicants'),
+            subtitle:
+                const Text('Employer dashboard, post a job, applicants'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/employer'),
           ),
@@ -127,28 +270,95 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => context.push('/payment-details'),
           ),
           ListTile(
-            leading: const Icon(Icons.notifications_outlined),
+            leading: Badge(
+              isLabelVisible: unread > 0,
+              label: Text('$unread'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
             title: const Text('Notifications'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/notifications'),
           ),
         ])),
         const SizedBox(height: 16),
-        if (user != null)
+        if (user != null) ...[
           OutlinedButton.icon(
             onPressed: () async {
               await ref.read(sessionProvider.notifier).signOut();
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Signed out.')));
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Signed out.')));
               }
             },
             icon: const Icon(Icons.logout),
             label: const Text('Sign out'),
           ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => _deleteAccount(context, ref),
+            icon: Icon(Icons.delete_outline,
+                color: Theme.of(context).colorScheme.error),
+            label: Text('Delete account',
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.error)),
+          ),
+        ],
         const SizedBox(height: 12),
         const Text('Your phone number is never shown to guests or other '
             'workers. It is shared only after a hire is confirmed.'),
       ]),
+    );
+  }
+}
+
+/// Type-to-confirm guard for the irreversible DELETE /api/v1/auth/me.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _confirm = TextEditingController();
+
+  @override
+  void dispose() {
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = _confirm.text.trim() == 'DELETE';
+    return AlertDialog(
+      title: const Text('Delete your account?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('This permanently deletes your account, profile, '
+              'applications, saved jobs and payment details. It cannot '
+              'be undone.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _confirm,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'Type DELETE to confirm',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep account')),
+        FilledButton(
+          onPressed: ready ? () => Navigator.pop(context, true) : null,
+          child: const Text('Delete account'),
+        ),
+      ],
     );
   }
 }

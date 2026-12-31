@@ -177,6 +177,54 @@ class JobApplicant {
   bool get canReject =>
       status == 'applied' || status == 'shortlisted' || status == 'offered';
   bool get canRevealContact => status == 'hired';
+  bool get canComplete => status == 'hired';
+  bool get canRate => status == 'completed';
+}
+
+/// Payload building and validation for editing an open job via
+/// PATCH /api/v1/jobs/:jobId. Location is left untouched: the edit
+/// form does not collect coordinates, and the API keeps the saved
+/// point when lat/lng are omitted.
+class EditJobInput {
+  const EditJobInput({
+    required this.title,
+    required this.category,
+    required this.description,
+    required this.payRupees,
+    required this.payPeriod,
+    required this.area,
+    required this.headcount,
+  });
+
+  final String title, category, description, payRupees, payPeriod, area;
+  final int headcount;
+
+  String? get problem {
+    if (title.trim().length < 3) {
+      return 'Add a job title (at least 3 characters).';
+    }
+    if (category.trim().isEmpty) return 'Pick a category.';
+    final pay = double.tryParse(payRupees.trim());
+    if (pay == null || pay <= 0) {
+      return 'Add pay as a number above zero, e.g. 150.';
+    }
+    if (area.trim().isEmpty) return 'Add the area where the work is.';
+    if (headcount < 1 || headcount > 100) {
+      return 'Workers needed must be 1 to 100.';
+    }
+    return null;
+  }
+
+  Map<String, Object?> toJson() => {
+        'title': title.trim(),
+        'category': category.trim(),
+        'description': description.trim(),
+        // Money is integer paise everywhere; never send float rupees.
+        'pay_amount_paise': (double.parse(payRupees.trim()) * 100).round(),
+        'pay_period': payPeriod,
+        'area': area.trim(),
+        'headcount': headcount,
+      };
 }
 
 String applicantStatusLabel(String status) => switch (status) {
@@ -184,6 +232,8 @@ String applicantStatusLabel(String status) => switch (status) {
       'shortlisted' => 'Shortlisted',
       'offered' => 'Offer sent',
       'hired' => 'Hired',
+      'completed' => 'Completed',
+      'no_show' => 'No-show',
       'rejected' => 'Rejected',
       'withdrawn' => 'Withdrawn',
       'declined' => 'Offer declined',

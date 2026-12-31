@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
-import '../stub/stub_data.dart';
 import '../profiles/screens.dart' show workerApplyReady;
 import '../worker/applications.dart';
 import 'data.dart';
+import 'saved.dart';
 
 // All copy in one place, ready to move to ARB files for Hindi.
 abstract class S {
@@ -129,11 +129,7 @@ class GuestJobDetail extends ConsumerWidget {
     final start = job.startsAt;
     return Scaffold(
       appBar: AppBar(title: const Text(S.details), actions: [
-        IconButton(
-          tooltip: 'Save job',
-          icon: Icon(ref.watch(stubProvider).savedIds.contains(job.id) ? Icons.bookmark : Icons.bookmark_outline),
-          onPressed: () => ref.read(stubProvider.notifier).toggleSaved(job.id),
-        ),
+        SaveJobButton(job: job),
       ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Text(job.title, style: text.headlineSmall),
@@ -156,23 +152,56 @@ class GuestJobDetail extends ConsumerWidget {
 }
 
 
+/// Bookmark toggle backed by POST/DELETE /api/v1/jobs/:id/save.
+/// Saving needs an account, so guests are sent to sign in first and
+/// the save happens only after they return signed in.
+class SaveJobButton extends ConsumerWidget {
+  const SaveJobButton({super.key, required this.job});
+  final GuestJob job;
+
+  Future<void> _toggle(BuildContext context, WidgetRef ref) async {
+    var signedIn = await ref.read(sessionProvider.future) != null;
+    if (!signedIn && context.mounted) {
+      signedIn = await context.push<bool>('/login') ?? false;
+    }
+    if (!signedIn) return;
+    try {
+      await ref.read(savedJobsProvider.notifier).toggle(job);
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final signedIn = ref.watch(sessionProvider).valueOrNull != null;
+    final savedJobs = ref.watch(savedJobsProvider).valueOrNull;
+    final saved =
+        signedIn && (savedJobs?.any((j) => j.id == job.id) ?? false);
+    return IconButton(
+      tooltip: saved ? 'Remove from saved' : 'Save job',
+      icon: Icon(saved ? Icons.bookmark : Icons.bookmark_outline),
+      onPressed: () => _toggle(context, ref),
+    );
+  }
+}
+
 /// Job card shared by guest home, dashboard and saved jobs.
-class JobCard extends ConsumerWidget {
+class JobCard extends StatelessWidget {
   const JobCard({super.key, required this.job});
   final GuestJob job;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final saved = ref.watch(stubProvider).savedIds.contains(job.id);
+  Widget build(BuildContext context) {
     return Card(
       child: ListTile(
         title: Text(job.title),
-        subtitle: Text('${job.pay}\n${job.place}'),
+        subtitle: Text(
+            '${job.pay}\n${job.place}${job.status == 'open' ? '' : ' · ${job.statusLabel}'}'),
         isThreeLine: true,
-        trailing: IconButton(
-          tooltip: saved ? 'Remove from saved' : 'Save job',
-          icon: Icon(saved ? Icons.bookmark : Icons.bookmark_outline),
-          onPressed: () => ref.read(stubProvider.notifier).toggleSaved(job.id),
-        ),
+        trailing: SaveJobButton(job: job),
         onTap: () => context.push('/job', extra: job),
       ),
     );
