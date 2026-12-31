@@ -35,6 +35,8 @@ import { totpRouter } from "./modules/auth/totp.routes";
 import { PgPaymentsRepository, type PaymentsRepository } from "./modules/payments/payments.repository";
 import { paymentsRouter } from "./modules/payments/payments.routes";
 import { TotpService } from "./modules/auth/totp.service";
+import { PgEarningsRepository, type EarningsRepository } from "./modules/earnings/earnings.repository";
+import { earningsRouter } from "./modules/earnings/earnings.routes";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
@@ -50,6 +52,7 @@ export interface AppDeps {
   webAuthnLib?: WebAuthnLib;
   totpRepository?: TotpRepository;
   paymentsRepository?: PaymentsRepository;
+  earningsRepository?: EarningsRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -147,6 +150,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgPaymentsRepository(getPool(config.databaseUrl, config.databaseUrlFallback), config.paymentHashSecret)
     : undefined);
   app.use("/api/v1", paymentsRouter(paymentsRepository, jwtSecret ?? ""));
+  const earningsRepository = deps.earningsRepository ?? (config.databaseUrl
+    ? new PgEarningsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", earningsRouter(earningsRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;
