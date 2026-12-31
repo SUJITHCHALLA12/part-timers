@@ -3,9 +3,6 @@ import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 import { insertNotification } from "../notifications/notifications.repository";
 import { normalizeCategory } from "../jobs/categories";
-import {
-  toPayTiming, toShiftTime, type PayTiming
-} from "../jobs/jobs.repository";
 
 export type ApplicationStatus =
   | "applied" | "shortlisted" | "offered" | "hired"
@@ -73,9 +70,6 @@ export interface WorkerApplicationResult extends ApplicationResult {
   pay_period: string;
   area: string;
   starts_at: string | null;
-  shift_start_time: string | null;
-  shift_end_time: string | null;
-  pay_timing: PayTiming | null;
 }
 
 export interface EmployerApplicantResult {
@@ -150,9 +144,6 @@ interface WorkerApplicationRow extends ApplicationRow {
   pay_period: string;
   area: string;
   starts_at: Date | string | null;
-  shift_start_time: string | null;
-  shift_end_time: string | null;
-  pay_timing: string | null;
 }
 
 function toApplication(row: ApplicationRow): ApplicationResult {
@@ -170,8 +161,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
   async listForWorker(workerId: string): Promise<WorkerApplicationResult[]> {
     const result = await this.pool.query(
       `SELECT a.id, a.job_id, a.status, a.created_at,
-              j.title, j.category, j.pay_amount_paise, j.pay_period, j.area, j.starts_at,
-              j.shift_start_time, j.shift_end_time, j.pay_timing
+              j.title, j.category, j.pay_amount_paise, j.pay_period, j.area, j.starts_at
        FROM applications a
        JOIN jobs j ON j.id = a.job_id
        WHERE a.worker_id = $1
@@ -185,10 +175,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       pay_amount_paise: row.pay_amount_paise,
       pay_period: row.pay_period,
       area: row.area,
-      starts_at: row.starts_at === null ? null : new Date(row.starts_at).toISOString(),
-      shift_start_time: toShiftTime(row.shift_start_time),
-      shift_end_time: toShiftTime(row.shift_end_time),
-      pay_timing: toPayTiming(row.pay_timing)
+      starts_at: row.starts_at === null ? null : new Date(row.starts_at).toISOString()
     }));
   }
 
