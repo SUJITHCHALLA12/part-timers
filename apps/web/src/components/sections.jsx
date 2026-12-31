@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { slugify } from '../seo.js';
+import { fetchSavedJobs, isSignedIn } from '../api.js';
+import { SaveButton } from './Activity.jsx';
 import LocationToggle from './LocationToggle.jsx';
 
 export const Header = ({ signIn, user, onDashboard, onSignOut, onEmployers }) => (
@@ -71,7 +73,7 @@ const fmtDate = (iso) => (iso
 const fmtDistance = (m) => (m == null ? null
   : m < 1000 ? `~${m} m away` : `~${(m / 1000).toFixed(1)} km away`);
 
-export const JobCard = ({ job, onApply }) => (
+export const JobCard = ({ job, onApply, saved, onToggleSaved, onSignIn }) => (
   <article className="card job">
     <div className="job-head"><h3>{job.title}</h3>
       <strong>₹{(job.pay_amount_paise / 100).toLocaleString('en-IN')} / {job.pay_period}</strong></div>
@@ -83,12 +85,21 @@ export const JobCard = ({ job, onApply }) => (
       job.applicant_count > 0 && `${job.applicant_count} applied`,
     ].filter(Boolean).join(' · ')}</p>
     {job.description && <p>{job.description}</p>}
-    <div className="job-actions"><button className="cta" onClick={onApply}>Apply</button>
+    <div className="job-actions"><button className="cta" onClick={onApply}>Apply</button>{' '}
+      <SaveButton jobId={job.id} saved={saved} onToggle={onToggleSaved}
+        onSignIn={onSignIn ?? onApply} />{' '}
       <a href={`/job/${job.id}`}>Share job</a></div>
   </article>
 );
 
 export function JobList({ status, jobs, slow, retry, signIn, clear, filtered, onEmployers }) {
+  const [savedIds, setSavedIds] = useState(() => new Set());
+  useEffect(() => {
+    if (!isSignedIn()) return;
+    fetchSavedJobs()
+      .then((list) => setSavedIds(new Set(list.map((j) => j.id))))
+      .catch(() => setSavedIds(new Set()));
+  }, []);
   if (status === 'loading') return <>{slow && <p role="status">The server is slow to respond. Still loading…</p>}<div className="grid">{[1, 2, 3].map((i) => <div key={i} className="card skeleton" />)}</div></>;
   if (status !== 'ready') return <div className="card"><p>{status === 'offline' ? 'You are offline.' : 'Jobs could not be loaded.'}</p><button onClick={retry}>Retry</button></div>;
   if (!jobs.length && filtered) return (
@@ -102,7 +113,14 @@ export function JobList({ status, jobs, slow, retry, signIn, clear, filtered, on
         be the first listing workers here will see.</p>
       <button className="cta" onClick={onEmployers}>Post a job — it is free</button></div>
   );
-  return <div className="grid">{jobs.map((j) => <JobCard key={j.id} job={j} onApply={() => signIn('apply')} />)}</div>;
+  return <div className="grid">{jobs.map((j) => (
+    <JobCard key={j.id} job={j} onApply={() => signIn('apply')}
+      saved={savedIds.has(j.id)} onSignIn={() => signIn('apply')}
+      onToggleSaved={(nowSaved) => setSavedIds((prev) => {
+        const next = new Set(prev);
+        if (nowSaved) next.add(j.id); else next.delete(j.id);
+        return next;
+      })} />))}</div>;
 }
 
 export const HowItWorks = () => (
