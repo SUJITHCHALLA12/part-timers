@@ -143,7 +143,11 @@ export default function App() {
         <Hero query={query} setQuery={setQuery} area={area} setArea={setArea}
           areas={meta?.areas ?? []}
           onSearch={(a) => { load(a ? { area: a } : {}); document.getElementById('jobs')?.scrollIntoView({ behavior: 'smooth' }); }}
-          onLocate={locate} locating={locating} locateMsg={locateMsg} />
+          locationOn={Boolean(coords)} locating={locating} locateMsg={locateMsg}
+          onLocationToggle={(on) => {
+            if (on) locate();
+            else { setCoords(null); setLocateMsg(''); load({ coords: null }); }
+          }} />
         <ProofBand meta={meta} />
         <WorkKinds selected={kind} onPick={(term) => { const next = term === kind ? '' : term; setKind(next); setQuery(next); load({ query: next }); }} />
         <section id="jobs" aria-labelledby="jobs-heading">

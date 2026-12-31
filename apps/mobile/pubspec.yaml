@@ -15,6 +15,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2   # keeps the login token encrypted
   url_launcher: ^6.3.0  # tel:/WhatsApp links for hired contacts
   image_picker: ^1.1.2  # choose/take profile photo
+  geolocator: ^11.0.0  # location toggle switches (consent-first, tap only)
 dependency_overrides:
   image_picker_android: 0.8.12+25  # newer needs newer Flutter than CI
 dev_dependencies:
@@ -23,3 +24,6 @@ dev_dependencies:
   flutter_lints: ^3.0.0
 flutter:
   uses-material-design: true
+
+# Location toggle: switch UI, consent-first.
+# retrigger
