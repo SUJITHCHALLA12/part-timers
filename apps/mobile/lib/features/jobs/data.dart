@@ -21,13 +21,20 @@ class GuestJob {
         paise = num.tryParse('${j['pay_amount_paise']}'),
         period = '${j['pay_period'] ?? ''}',
         distanceM = num.tryParse('${j['distance_m']}'),
+        status = '${j['status'] ?? 'open'}',
         startsAt = DateTime.tryParse('${j['starts_at']}')?.toLocal();
-  final String id, title, category, description, area, period;
+  final String id, title, category, description, area, period, status;
   final num? paise, distanceM;
   final DateTime? startsAt;
 
   String get pay => paise == null ? '' : '₹${(paise! / 100).toStringAsFixed(paise! % 100 == 0 ? 0 : 2)} / $period';
   String get place => [area, if (distanceM != null) '~${(distanceM! / 1000).toStringAsFixed(1)} km'].join(', ');
+  String get statusLabel => switch (status) {
+        'open' => 'Open',
+        'filled' => 'Filled',
+        'closed' => 'Closed',
+        _ => status,
+      };
 }
 
 typedef JobQuery = ({String q, String? category, double? lat, double? lng});

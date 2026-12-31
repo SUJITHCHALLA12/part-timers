@@ -177,6 +177,51 @@ class JobApplicant {
   bool get canReject =>
       status == 'applied' || status == 'shortlisted' || status == 'offered';
   bool get canRevealContact => status == 'hired';
+  bool get canComplete => status == 'hired';
+  bool get canRate => status == 'completed';
+}
+
+/// Payload building and validation for editing an open job via
+/// PATCH /api/v1/jobs/:jobId. Area and location are left untouched:
+/// the edit form does not collect coordinates, and changing only the
+/// displayed area would leave nearby search using the old point.
+class EditJobInput {
+  const EditJobInput({
+    required this.title,
+    required this.category,
+    required this.description,
+    required this.payRupees,
+    required this.payPeriod,
+    required this.headcount,
+  });
+
+  final String title, category, description, payRupees, payPeriod;
+  final int headcount;
+
+  String? get problem {
+    if (title.trim().length < 3) {
+      return 'Add a job title (at least 3 characters).';
+    }
+    if (category.trim().isEmpty) return 'Pick a category.';
+    final pay = double.tryParse(payRupees.trim());
+    if (pay == null || pay <= 0) {
+      return 'Add pay as a number above zero, e.g. 150.';
+    }
+    if (headcount < 1 || headcount > 100) {
+      return 'Workers needed must be 1 to 100.';
+    }
+    return null;
+  }
+
+  Map<String, Object?> toJson() => {
+        'title': title.trim(),
+        'category': category.trim(),
+        'description': description.trim(),
+        // Money is integer paise everywhere; never send float rupees.
+        'pay_amount_paise': (double.parse(payRupees.trim()) * 100).round(),
+        'pay_period': payPeriod,
+        'headcount': headcount,
+      };
 }
 
 String applicantStatusLabel(String status) => switch (status) {
@@ -184,6 +229,8 @@ String applicantStatusLabel(String status) => switch (status) {
       'shortlisted' => 'Shortlisted',
       'offered' => 'Offer sent',
       'hired' => 'Hired',
+      'completed' => 'Completed',
+      'no_show' => 'No-show',
       'rejected' => 'Rejected',
       'withdrawn' => 'Withdrawn',
       'declined' => 'Offer declined',
