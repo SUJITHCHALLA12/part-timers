@@ -81,6 +81,16 @@ describe("GET /jobs filters", () => {
     });
   });
 
+  it("ignores the internal rewrite __path parameter", async () => {
+    const { repository, queries } = capturingRepository();
+    const res = await request(createApp(config, repository)).get(
+      "/api/v1/jobs?__path=jobs&limit=5&cursor=abc"
+    );
+    expect(res.status).toBe(200);
+    expect(queries[0].limit).toBe(5);
+    expect(queries[0].cursor).toBe("abc");
+  });
+
   it("defaults limit and radius and leaves filters unset", async () => {
     const { repository, queries } = capturingRepository();
     const res = await request(createApp(config, repository)).get("/api/v1/jobs");

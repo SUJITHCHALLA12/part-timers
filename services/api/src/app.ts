@@ -5,7 +5,7 @@ import helmet from "helmet";
 import type { Config } from "./config";
 import { getPool } from "./db";
 import { ApiError, errorHandler } from "./errors";
-import { requestContext } from "./middleware";
+import { requestContext, stripInternalRewriteParam } from "./middleware";
 import { healthRouter } from "./modules/health/health.routes";
 import { PgJobsRepository, type JobsRepository } from "./modules/jobs/jobs.repository";
 import { jobsRouter } from "./modules/jobs/jobs.routes";
@@ -74,6 +74,7 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
   const app = express();
   app.disable("x-powered-by");
   if (config.trustProxy) app.set("trust proxy", 1);
+  app.use(stripInternalRewriteParam);
   app.use(helmet());
   app.use(cors({
     origin: config.corsOrigins.length > 0 ? config.corsOrigins : false
