@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchJob, fetchJobs } from '../api.js';
-import { jobJsonLd, setSeo, slugify, titleCase } from '../seo.js';
+import { jobJsonLd, setSeo, slugify, STATIC_SEO, titleCase } from '../seo.js';
 import { JobCard } from './sections.jsx';
 
 /** Indexable area (/jobs/tadipatri) and area+category landing page.
@@ -106,8 +106,7 @@ const STATIC = {
 export function StaticPage({ page }) {
   const [title, blocks] = STATIC[page];
   useEffect(() => {
-    setSeo({ title: `${title} — Part-Timers`,
-      description: `${title} for Part-Timers, local part-time work in India.`, path: `/${page}` });
+    setSeo(STATIC_SEO[page]);
   }, [page, title]);
   return (
     <section><h1>{title}</h1>

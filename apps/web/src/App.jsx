@@ -6,7 +6,7 @@ import Dashboard from './components/Dashboard.jsx';
 import { Header, Hero, ProofBand, CategoryFilter, JobList, HowItWorks, EmployerPitch, Safety, Earnings, FAQ, Footer } from './components/sections.jsx';
 import { AreaPage, JobPage, StaticPage } from './components/pages.jsx';
 import { PublicEmployerProfile } from './components/Profiles.jsx';
-import { setSeo } from './seo.js';
+import { HOME_SEO, setSeo } from './seo.js';
 
 const route = (() => {
   const parts = window.location.pathname.split('/').filter(Boolean);
@@ -56,11 +56,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (isSignedIn()) fetchMe().then(setUser).catch(() => setUser(null));
-    if (route.name === 'home') setSeo({
-      title: 'Part-Timers — part-time jobs near you',
-      description: 'Find part-time work near you or hire local help. Browse open jobs with clear pay, area and timings. No sign-in needed to browse, no fees charged to workers.',
-      path: '/',
-    });
+    if (route.name === 'home') setSeo(HOME_SEO);
   }, []);
 
   const signIn = (next) => {

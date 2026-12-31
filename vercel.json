@@ -38,6 +38,26 @@
       "destination": "/api/v2"
     },
     {
+      "source": "/",
+      "destination": "/home/index.html"
+    },
+    {
+      "source": "/safety",
+      "destination": "/safety/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/terms/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy/index.html"
+    },
+    {
+      "source": "/help",
+      "destination": "/help/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
