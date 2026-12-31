@@ -29,3 +29,6 @@ header :focus-visible,footer :focus-visible{outline-color:#fff}
 .landing-empty-points{list-style:none;padding:0;margin:0 auto;max-width:480px;text-align:left}
 .landing-empty-points li{padding:6px 0 6px 28px;position:relative}
 .landing-empty-points li::before{content:"✓";position:absolute;left:4px;color:var(--brand);font-weight:700}
+.landing-steps{list-style:none;padding:0}
+.landing-step-num{display:inline-flex;width:32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;align-items:center;justify-content:center}
+details.card summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}

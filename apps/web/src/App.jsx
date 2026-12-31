@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchJobs, fetchJobsMeta, fetchMe, isSignedIn, signOut } from './api.js';
 import OtpModal from './components/OtpModal.jsx';
 import LandingEmpty from './components/LandingEmpty.jsx';
+import { WorkKinds, LandingHow, LandingSafety, LandingFaq } from './components/LandingSections.jsx';
 import VpnBanner from './components/VpnBanner.jsx';
 import Dashboard from './components/Dashboard.jsx';
-import { Header, Hero, ProofBand, CategoryFilter, JobList, HowItWorks, EmployerPitch, Safety, Earnings, FAQ, Footer } from './components/sections.jsx';
+import { Header, Hero, ProofBand, CategoryFilter, JobList, EmployerPitch, Earnings, Footer } from './components/sections.jsx';
 import { AreaPage, JobPage, StaticPage } from './components/pages.jsx';
 import { PublicEmployerProfile } from './components/Profiles.jsx';
 import { HOME_SEO, setSeo } from './seo.js';
@@ -167,7 +168,8 @@ export default function App() {
               clear={clearFilters} filtered={filtered} onEmployers={goEmployers} />
           )}
         </section>
-        <HowItWorks /><EmployerPitch signIn={signIn} /><Safety /><Earnings meta={meta} /><FAQ />
+        <WorkKinds onPick={(kind) => { setQuery(kind); load({ query: kind }); document.getElementById('jobs')?.scrollIntoView({ behavior: 'smooth' }); }} />
+        <LandingHow /><EmployerPitch signIn={signIn} /><LandingSafety /><Earnings meta={meta} /><LandingFaq />
       </>)}
     </main>
     <Footer meta={meta} />
