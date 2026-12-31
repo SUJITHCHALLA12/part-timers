@@ -142,7 +142,11 @@ export default function App() {
         <Hero query={query} setQuery={setQuery} area={area} setArea={setArea}
           areas={meta?.areas ?? []}
           onSearch={(a) => { load(a ? { area: a } : {}); document.getElementById('jobs')?.scrollIntoView({ behavior: 'smooth' }); }}
-          onLocate={locate} locating={locating} locateMsg={locateMsg} />
+          locationOn={Boolean(coords)} locating={locating} locateMsg={locateMsg}
+          onLocationToggle={(on) => {
+            if (on) locate();
+            else { setCoords(null); setLocateMsg(''); load({ coords: null }); }
+          }} />
         <ProofBand meta={meta} />
         <section id="jobs" aria-labelledby="jobs-heading">
           <h2 id="jobs-heading">Open jobs</h2>
