@@ -3,7 +3,9 @@ import { slugify } from '../seo.js';
 import LocationToggle from './LocationToggle.jsx';
 
 export const Header = ({ signIn, user, onDashboard, onSignOut, onEmployers }) => (
-  <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav><a href="#jobs">Jobs</a><a href="#how">How it works</a><a href="#safety">Safety</a>
+  <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav>{user
+    ? <><button onClick={onDashboard}>Home</button><a href="/#how">How it works</a><a href="/safety">Safety</a></>
+    : <><a href="/#jobs">Jobs</a><a href="/#how">How it works</a><a href="/#safety">Safety</a></>}
     <button onClick={onEmployers}>Post a job</button>
     {user ? <><button className="cta" onClick={onDashboard}>Dashboard</button>
       <button onClick={onSignOut}>Sign out</button></>
