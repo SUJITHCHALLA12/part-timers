@@ -20,6 +20,7 @@ export default function PaymentDetails() {
   const [type, setType] = useState('upi');
   const [form, setForm] = useState({ holder_name: '', upi_id: '', bank_last4: '', ifsc: '' });
   const [billing, setBilling] = useState({ billing_name: '', gstin: '' });
+  const [clearGstin, setClearGstin] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
@@ -28,6 +29,7 @@ export default function PaymentDetails() {
     try {
       const data = await fetchPaymentDetails();
       setState({ status: 'ready', data, error: '' });
+      setClearGstin(false);
       if (data.billing) {
         setBilling({ billing_name: data.billing.billing_name, gstin: '' });
       }
@@ -56,8 +58,11 @@ export default function PaymentDetails() {
   const submitBilling = (e) => {
     e.preventDefault();
     const body = { billing_name: billing.billing_name,
-      ...(billing.gstin ? { gstin: billing.gstin.toUpperCase() } : {}) };
-    run(() => saveBillingProfile(body), 'Billing details saved.');
+      ...(clearGstin ? { clear_gstin: true }
+        : billing.gstin ? { gstin: billing.gstin.toUpperCase() } : {}) };
+    run(() => saveBillingProfile(body),
+      clearGstin ? 'Billing details saved. Saved GSTIN removed.'
+        : 'Billing details saved.');
   };
 
   if (state.status === 'loading') return <div className="card skeleton" aria-busy="true" />;
@@ -163,10 +168,20 @@ export default function PaymentDetails() {
               onChange={(e) => setBilling({ ...billing, billing_name: e.target.value })} />
           </label>
           <label>GSTIN (optional, for GST invoices)
-            <input maxLength={15} value={billing.gstin}
+            <input maxLength={15} value={billing.gstin} disabled={clearGstin}
               onChange={(e) => setBilling({ ...billing, gstin: e.target.value })}
               placeholder="27ABCDE1234F1Z5" autoComplete="off" />
           </label>
+          {savedBilling?.gstin_masked && (
+            <label>
+              <input type="checkbox" checked={clearGstin}
+                onChange={(e) => {
+                  setClearGstin(e.target.checked);
+                  if (e.target.checked) setBilling({ ...billing, gstin: '' });
+                }} />
+              {' '}Remove saved GSTIN ({savedBilling.gstin_masked})
+            </label>
+          )}
           <button className="cta" type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Save billing details'}
           </button>

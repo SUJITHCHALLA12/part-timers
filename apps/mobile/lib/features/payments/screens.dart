@@ -6,6 +6,15 @@ import '../auth/session.dart';
 /// numbers are never entered here; they will be confirmed later on the
 /// payment provider's own screen. Fees are not final, so no fee amount
 /// is promised anywhere on this screen.
+/// Billing save body: a typed GSTIN wins, otherwise an explicit
+/// clear removes the saved one; omitting both preserves it.
+Map<String, dynamic> billingBody(String name, String gstin, bool clearGstin) =>
+    {
+      'billing_name': name,
+      if (gstin.isNotEmpty) 'gstin': gstin
+      else if (clearGstin) 'clear_gstin': true,
+    };
+
 class PaymentDetailsScreen extends ConsumerStatefulWidget {
   const PaymentDetailsScreen({super.key});
   @override
@@ -19,6 +28,7 @@ class _PaymentDetailsScreenState extends ConsumerState<PaymentDetailsScreen> {
   bool _loading = true;
   bool _busy = false;
   String _type = 'upi';
+  bool _clearGstin = false;
   final _holder = TextEditingController();
   final _upi = TextEditingController();
   final _last4 = TextEditingController();
@@ -51,6 +61,7 @@ class _PaymentDetailsScreenState extends ConsumerState<PaymentDetailsScreen> {
         _data = data is Map ? Map<String, dynamic>.from(data) : null;
         _loading = false;
         final billing = _data?['billing'];
+        _clearGstin = false;
         if (billing is Map) {
           _billingName.text = '${billing['billing_name'] ?? ''}';
         }
@@ -124,7 +135,7 @@ class _PaymentDetailsScreenState extends ConsumerState<PaymentDetailsScreen> {
       _snack('Enter the billing name.');
       return Future.value();
     }
-    final gstin = _gstin.text.trim().toUpperCase();
+    final gstin = _clearGstin ? '' : _gstin.text.trim().toUpperCase();
     if (gstin.isNotEmpty &&
         !RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$')
             .hasMatch(gstin)) {
@@ -134,7 +145,7 @@ class _PaymentDetailsScreenState extends ConsumerState<PaymentDetailsScreen> {
     return _run(
       () => ref.read(sessionProvider.notifier).putAuthed<Map<String, dynamic>>(
         '/api/v1/me/billing-profile',
-        data: {'billing_name': name, if (gstin.isNotEmpty) 'gstin': gstin},
+        data: billingBody(name, gstin, _clearGstin),
       ),
       'Billing details saved.',
     );
@@ -309,6 +320,7 @@ class _PaymentDetailsScreenState extends ConsumerState<PaymentDetailsScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: _gstin,
+                    enabled: !_clearGstin,
                     textCapitalization: TextCapitalization.characters,
                     maxLength: 15,
                     decoration: const InputDecoration(
@@ -316,6 +328,20 @@ class _PaymentDetailsScreenState extends ConsumerState<PaymentDetailsScreen> {
                         hintText: '27ABCDE1234F1Z5',
                         border: OutlineInputBorder()),
                   ),
+                  if (billing is Map && billing['gstin_masked'] != null)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(
+                          'Remove saved GSTIN (${billing['gstin_masked']})'),
+                      value: _clearGstin,
+                      onChanged: _busy
+                          ? null
+                          : (v) => setState(() {
+                                _clearGstin = v ?? false;
+                                if (_clearGstin) _gstin.clear();
+                              }),
+                    ),
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: _busy ? null : _saveBilling,
