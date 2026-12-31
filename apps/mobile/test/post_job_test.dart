@@ -7,6 +7,9 @@ PostJobInput input({
   String area = 'Tadipatri',
   String lat = '14.6819',
   String lng = '77.6006',
+  String shiftStart = '10:00',
+  String shiftEnd = '16:00',
+  String payTiming = 'daily',
 }) =>
     PostJobInput(
       title: title,
@@ -19,6 +22,9 @@ PostJobInput input({
       lngText: lng,
       headcount: 2,
       whenText: 'Sat-Sun 10am-4pm',
+      shiftStartTime: shiftStart,
+      shiftEndTime: shiftEnd,
+      payTiming: payTiming,
     );
 
 void main() {
@@ -32,12 +38,18 @@ void main() {
     expect(json['lat'], 14.6819);
     expect(json['lng'], 77.6006);
     expect(json['headcount'], 2);
+    expect(json['shift_start_time'], '10:00');
+    expect(json['shift_end_time'], '16:00');
+    expect(json['pay_timing'], 'daily');
     expect(json['description'], contains('When: Sat-Sun 10am-4pm'));
   });
 
   test('validation mirrors the API schema', () {
     expect(input(title: 'ab').problem, contains('title'));
     expect(input(pay: '0').problem, contains('pay'));
+    expect(input(shiftStart: '').problem, contains('shift'));
+    expect(input(shiftEnd: '10:00').problem, contains('differ'));
+    expect(input(payTiming: 'later').problem, contains('paid'));
     expect(input(pay: 'abc').problem, contains('pay'));
     expect(input(area: ' ').problem, contains('area'));
     expect(input(lat: '').problem, contains('coordinates'));

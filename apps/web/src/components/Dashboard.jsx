@@ -174,6 +174,7 @@ function PostJobForm({ user, setUser, onPosted }) {
   const [form, setForm] = useState({
     title: '', category: CATEGORIES[0], description: '', pay: '', pay_period: 'day',
     area: '', lat: '', lng: '', headcount: '1',
+    shift_start_time: '', shift_end_time: '', pay_timing: 'daily',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -187,6 +188,8 @@ function PostJobForm({ user, setUser, onPosted }) {
     if (form.title.trim().length < 3) return setError('Give the job a title (at least 3 characters).');
     if (!form.area.trim()) return setError('Enter the area where the work is.');
     if (!(pay > 0)) return setError('Enter the pay amount in rupees.');
+    if (!form.shift_start_time || !form.shift_end_time) return setError('Add the shift start and end time.');
+    if (form.shift_start_time === form.shift_end_time) return setError('Shift end must differ from shift start. An end earlier than the start means the shift ends the next day.');
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)
       || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
       return setError('Enter valid job coordinates. In Google Maps, long-press the place to copy latitude and longitude. Workers only see approximate distance.');
@@ -207,6 +210,8 @@ function PostJobForm({ user, setUser, onPosted }) {
         description: form.description.trim(), pay_amount_paise: pay,
         pay_period: form.pay_period, area: form.area.trim(), lat, lng,
         headcount: Math.max(1, Math.min(100, Number(form.headcount) || 1)),
+        shift_start_time: form.shift_start_time, shift_end_time: form.shift_end_time,
+        pay_timing: form.pay_timing,
       });
       setForm({ ...form, title: '', description: '', pay: '' });
       onPosted();
@@ -226,6 +231,14 @@ function PostJobForm({ user, setUser, onPosted }) {
       <label>Pay (₹)<input type="number" min="1" value={form.pay} onChange={set('pay')} /></label>
       <label>Per<select value={form.pay_period} onChange={set('pay_period')}>
         {['hour', 'day', 'shift', 'month'].map((p) => <option key={p}>{p}</option>)}</select></label>
+      <label>Shift starts<input type="time" required value={form.shift_start_time} onChange={set('shift_start_time')} /></label>
+      <label>Shift ends<input type="time" required value={form.shift_end_time} onChange={set('shift_end_time')} /></label>
+      <label>Pay timing<select value={form.pay_timing} onChange={set('pay_timing')}>
+        <option value="end_of_shift">At end of shift</option>
+        <option value="daily">Daily</option>
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+        <option value="on_completion">On completion</option></select></label>
       <label>Area<input value={form.area} onChange={set('area')} placeholder="Tadipatri" /></label>
       <label>Latitude<input inputMode="decimal" value={form.lat} onChange={set('lat')} placeholder="14.91" /></label>
       <label>Longitude<input inputMode="decimal" value={form.lng} onChange={set('lng')} placeholder="78.01" /></label>
