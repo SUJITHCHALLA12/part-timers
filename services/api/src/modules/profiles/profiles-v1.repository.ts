@@ -1,6 +1,9 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 import type { CleanPhoto, PhotoKind } from "./photo";
+import {
+  selectCertificates, type CertificateBadge
+} from "../certificates/certificates.repository";
 
 export interface StoredPhoto extends CleanPhoto { updated_at: string }
 
@@ -55,6 +58,7 @@ export interface WorkerProfileRecord extends Omit<WorkerProfileInput, "display_n
   rating_avg?: number | null;
   rating_count?: number;
   photo_updated_at?: string | null;
+  certificates?: CertificateBadge[];
 }
 
 export interface EmployerProfileInput {
@@ -226,7 +230,9 @@ export class PgProfilesV1Repository implements ProfilesV1Repository {
        LEFT JOIN profile_photos pp ON pp.user_id = wp.user_id AND pp.kind = 'worker'
        WHERE wp.user_id = $1 AND u.deleted_at IS NULL`, [userId]);
     if (!r.rows[0]) return null;
-    return toWorker(r.rows[0] as Row, await this.availability(userId));
+    const profile = toWorker(r.rows[0] as Row, await this.availability(userId));
+    profile.certificates = await selectCertificates(this.pool, userId);
+    return profile;
   }
 
   async putWorkerProfile(userId: string, i: WorkerProfileInput): Promise<WorkerProfileRecord> {
@@ -329,11 +335,14 @@ export class PgProfilesV1Repository implements ProfilesV1Repository {
       "SELECT display_name, area, rating_avg, rating_count FROM users WHERE id = $1",
       [String(row.worker_id)]);
     const u = (user.rows[0] ?? {}) as Row;
-    return toWorker({
+    const minimal = toWorker({
       user_id: row.worker_id, display_name: u.display_name, locality: u.area,
       travel_radius_km: 5, categories: [], languages: [], skills: [],
       rating_avg: u.rating_avg, rating_count: u.rating_count
     }, []);
+    minimal.certificates =
+      await selectCertificates(this.pool, String(row.worker_id));
+    return minimal;
   }
 
   async getPublicEmployerProfile(employerId: string): Promise<EmployerProfileRecord | null> {

@@ -1,6 +1,6 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
-import { normalizeCategory } from "./categories";
+import { categoryMatchKeys, normalizeCategory } from "./categories";
 
 export interface GuestJob {
   id: string;
@@ -35,7 +35,11 @@ export interface GuestJobsQuery {
   lng?: number;
   radiusM: number;
   category?: string;
+  area?: string;
   q?: string;
+  payPeriod?: "hour" | "day" | "shift" | "month";
+  minPayPaise?: number;
+  maxPayPaise?: number;
   limit: number;
   cursor?: string;
 }
@@ -99,10 +103,19 @@ export function encodeCursor(cursor: Cursor): string {
   return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
 }
 
+/** Escape LIKE/ILIKE wildcards so filter text matches literally. */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export function decodeCursor(raw: string): Cursor {
   try {
     const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Cursor;
-    if (typeof parsed.id !== "string" || typeof parsed.c !== "string") throw new Error("bad cursor");
+    if (typeof parsed.id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parsed.id) ||
+        typeof parsed.c !== "string" || !Number.isFinite(Date.parse(parsed.c))) {
+      throw new Error("bad cursor");
+    }
     // Cursors only ever carry the rounded, snapped distance. Anything
     // more precise (including cursors minted before snapping) is
     // rejected so exact distances cannot ride along in pagination.
@@ -143,7 +156,7 @@ function toEmployerJob(row: Record<string, unknown>): EmployerJob {
   return {
     id: String(row.id),
     title: String(row.title),
-    category: String(row.category),
+    category: normalizeCategory(String(row.category)),
     description: String(row.description),
     pay_amount_paise: Number(row.pay_amount_paise),
     pay_period: String(row.pay_period),
@@ -160,7 +173,7 @@ function toEmployerJob(row: Record<string, unknown>): EmployerJob {
 
 function toGuestJob(row: Record<string, unknown>): GuestJob {
   return {
-    id: String(row.id), title: String(row.title), category: String(row.category),
+    id: String(row.id), title: String(row.title), category: normalizeCategory(String(row.category)),
     description: String(row.description), pay_amount_paise: Number(row.pay_amount_paise),
     pay_period: String(row.pay_period), area: String(row.area),
     starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
@@ -171,6 +184,39 @@ function toGuestJob(row: Record<string, unknown>): GuestJob {
     employer_name: row.employer_name ? String(row.employer_name) : null,
     applicant_count: Number(row.applicant_count ?? 0), headcount: Number(row.headcount ?? 1)
   };
+}
+
+// Legacy rows may hold a display label instead of the slug; merge
+// those counts into the canonical category so meta/sitemap pages do
+// not split one category into two.
+function mergeCategoryCounts(
+  rows: Array<Record<string, unknown>>
+): Array<{ category: string; count: number }> {
+  const byCategory = new Map<string, number>();
+  for (const r of rows) {
+    const category = normalizeCategory(String(r.category));
+    byCategory.set(category, (byCategory.get(category) ?? 0) + Number(r.count));
+  }
+  return [...byCategory.entries()]
+    .map(([category, count]) => ({ category, count }))
+    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
+}
+
+function mergeAreaCategoryCounts(
+  rows: Array<Record<string, unknown>>
+): Array<{ area: string; category: string; count: number }> {
+  const byKey = new Map<string, { area: string; category: string; count: number }>();
+  for (const r of rows) {
+    const area = String(r.area);
+    const category = normalizeCategory(String(r.category));
+    const key = `${area}\u0000${category}`;
+    const existing = byKey.get(key);
+    if (existing) existing.count += Number(r.count);
+    else byKey.set(key, { area, category, count: Number(r.count) });
+  }
+  return [...byKey.values()].sort((a, b) =>
+    b.count - a.count || a.area.localeCompare(b.area) ||
+    a.category.localeCompare(b.category));
 }
 
 export class PgJobsRepository implements JobsRepository, EmployerJobsRepository {
@@ -199,7 +245,7 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     return {
       id: String(row.id),
       title: String(row.title),
-      category: String(row.category),
+      category: normalizeCategory(String(row.category)),
       description: String(row.description),
       pay_amount_paise: Number(row.pay_amount_paise),
       pay_period: String(row.pay_period),
@@ -310,7 +356,7 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       sets.push(`${column} = $${params.length}`);
     };
     if (input.title !== undefined) add("title", input.title);
-    if (input.category !== undefined) add("category", input.category);
+    if (input.category !== undefined) add("category", normalizeCategory(input.category));
     if (input.description !== undefined) add("description", input.description);
     if (input.pay_amount_paise !== undefined) add("pay_amount_paise", input.pay_amount_paise);
     if (input.pay_period !== undefined) add("pay_period", input.pay_period);
@@ -334,10 +380,10 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
 
   async repostJob(jobId: string, employerId: string): Promise<EmployerJob> {
     const existing = await this.pool.query(
-      "SELECT employer_id, status FROM jobs WHERE id = $1 AND deleted_at IS NULL",
+      "SELECT employer_id, status, category FROM jobs WHERE id = $1 AND deleted_at IS NULL",
       [jobId]
     );
-    const row = existing.rows[0] as { employer_id: string; status: string } | undefined;
+    const row = existing.rows[0] as { employer_id: string; status: string; category: string } | undefined;
     if (!row) throw new ApiError(404, "JOB_NOT_FOUND", "Job not found");
     if (String(row.employer_id) !== employerId) {
       throw new ApiError(403, "JOB_NOT_OWNED", "You can only repost your own jobs");
@@ -352,11 +398,11 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
          employer_id, title, category, description, pay_amount_paise, pay_period,
          area, location, starts_at, ends_at, headcount, status
        )
-       SELECT employer_id, title, category, description, pay_amount_paise, pay_period,
+       SELECT employer_id, title, $2, description, pay_amount_paise, pay_period,
               area, location, NULL, NULL, headcount, 'open'
        FROM jobs WHERE id = $1
        RETURNING id`,
-      [jobId]
+      [jobId, normalizeCategory(String(row.category))]
     );
     return this.employerJobById(String((inserted.rows[0] as { id: string }).id));
   }
@@ -380,12 +426,33 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       params.push(query.radiusM);
       where.push(`ST_DWithin(${jobPoint}, ${searchPoint}, $${params.length})`);
     }
-    if (query.category) { params.push(normalizeCategory(query.category)); where.push(`j.category = $${params.length}`); }
-    if (query.q) { params.push(`%${query.q}%`); where.push(`(j.title ILIKE $${params.length} OR j.description ILIKE $${params.length} OR j.area ILIKE $${params.length} OR j.category ILIKE $${params.length})`); }
+    if (query.category) {
+      // Match the canonical slug and any pre-normalisation display
+      // label still stored on older rows (slugified in SQL).
+      params.push(categoryMatchKeys(query.category));
+      where.push(`trim(regexp_replace(lower(j.category), '[^a-z0-9]+', '_', 'g'), '_') = ANY($${params.length}::text[])`);
+    }
+    if (query.area) { params.push(`%${escapeLike(query.area)}%`); where.push(`j.area ILIKE $${params.length} ESCAPE '\\'`); }
+    if (query.q) { params.push(`%${escapeLike(query.q)}%`); where.push(`(j.title ILIKE $${params.length} ESCAPE '\\' OR j.description ILIKE $${params.length} ESCAPE '\\' OR j.area ILIKE $${params.length} ESCAPE '\\' OR j.category ILIKE $${params.length} ESCAPE '\\')`); }
+    if (query.payPeriod) { params.push(query.payPeriod); where.push(`j.pay_period = $${params.length}`); }
+    if (query.minPayPaise !== undefined && query.maxPayPaise !== undefined &&
+        query.minPayPaise > query.maxPayPaise) {
+      throw new ApiError(400, "VALIDATION_ERROR", "min_pay_paise must not exceed max_pay_paise");
+    }
+    if (query.minPayPaise !== undefined) { params.push(query.minPayPaise); where.push(`j.pay_amount_paise >= $${params.length}`); }
+    if (query.maxPayPaise !== undefined) { params.push(query.maxPayPaise); where.push(`j.pay_amount_paise <= $${params.length}`); }
 
     let cursorWhere = "";
     if (query.cursor) {
       const cursor = decodeCursor(query.cursor);
+      // A cursor is only valid for the ordering that minted it:
+      // distance order with lat/lng, newest-first without. Reusing
+      // one across modes would silently skip or repeat jobs, so the
+      // client must restart paging when the search mode changes.
+      if (hasLocation !== (cursor.d !== null)) {
+        throw new ApiError(400, "VALIDATION_ERROR",
+          "Cursor does not match this search; restart paging without a cursor");
+      }
       if (hasLocation && cursor.d !== null) {
         params.push(cursor.d, cursor.id);
         cursorWhere = `WHERE (distance_m, id) > ($${params.length - 1}, $${params.length}::uuid)`;
@@ -414,23 +481,7 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     const result = await this.pool.query(sql, params);
     const rows = result.rows as Array<Record<string, unknown>>;
     const page = rows.slice(0, query.limit);
-    const jobs: GuestJob[] = page.map((row) => ({
-      id: String(row.id),
-      title: String(row.title),
-      category: String(row.category),
-      description: String(row.description),
-      pay_amount_paise: Number(row.pay_amount_paise),
-      pay_period: String(row.pay_period),
-      area: String(row.area),
-      starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
-      ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
-      status: String(row.status),
-      distance_m: approximateDistance(row.distance_m === null ? null : Number(row.distance_m)),
-      created_at: new Date(row.created_at as string).toISOString(),
-      employer_name: row.employer_name ? String(row.employer_name) : null,
-      applicant_count: Number(row.applicant_count ?? 0),
-      headcount: Number(row.headcount ?? 1)
-    }));
+    const jobs: GuestJob[] = page.map(toGuestJob);
     let nextCursor: string | null = null;
     if (rows.length > query.limit && page.length > 0) {
       const last = page[page.length - 1];
@@ -471,12 +522,12 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     const categories = await this.pool.query(
       `SELECT category, COUNT(*)::int AS count FROM jobs
        WHERE status = 'open' AND deleted_at IS NULL
-       GROUP BY category ORDER BY count DESC, category ASC LIMIT 20`
+       GROUP BY category`
     );
     const combos = await this.pool.query(
       `SELECT area, category, COUNT(*)::int AS count FROM jobs
        WHERE status = 'open' AND deleted_at IS NULL
-       GROUP BY area, category ORDER BY count DESC, area ASC, category ASC LIMIT 100`
+       GROUP BY area, category`
     );
     const pay = await this.pool.query(
       `SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY pay_amount_paise) AS median,
@@ -491,10 +542,10 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       open_jobs: Number(row.open_jobs ?? 0),
       employers: Number(row.employers ?? 0),
       areas: (areas.rows as Array<Record<string, unknown>>).map((r) => ({ area: String(r.area), count: Number(r.count) })),
-      categories: (categories.rows as Array<Record<string, unknown>>).map((r) => ({ category: String(r.category), count: Number(r.count) })),
-      area_categories: (combos.rows as Array<Record<string, unknown>>).map((r) => ({
-        area: String(r.area), category: String(r.category), count: Number(r.count)
-      })),
+      categories: mergeCategoryCounts(
+        categories.rows as Array<Record<string, unknown>>).slice(0, 20),
+      area_categories: mergeAreaCategoryCounts(
+        combos.rows as Array<Record<string, unknown>>).slice(0, 100),
       pay: Number(payRow.sample ?? 0) > 0 ? {
         median_day_paise: Math.round(Number(payRow.median)),
         min_day_paise: Number(payRow.min), max_day_paise: Number(payRow.max),

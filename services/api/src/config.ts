@@ -6,6 +6,9 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1).optional(),
   DATABASE_URL_FALLBACK: z.string().min(1).optional(),
   CORS_ORIGINS: z.string().optional(),
+  // Comma-separated user UUIDs allowed into operator-only routes
+  // (report review). Empty/unset means nobody: fail closed.
+  ADMIN_USER_IDS: z.string().optional(),
   TRUST_PROXY: z.enum(["true","false"]).default("false"),
   IP_INTEL_URL: z.string().url().optional(),
   IP_INTEL_API_KEY: z.string().min(1).optional(),
@@ -19,6 +22,9 @@ const envSchema = z.object({
   WEBAUTHN_RP_NAME: z.string().min(1).default("Part-Timers"),
   WEBAUTHN_ORIGINS: z.string().optional(),
   TOTP_ENCRYPTION_KEY: z.string().min(1).optional(),
+  // 32-byte base64 AES key for device-token ciphertext; unset/invalid
+  // means push registration fails closed (503), never plain text.
+  DEVICE_TOKEN_ENCRYPTION_KEY: z.string().min(1).optional(),
   PAYMENT_HASH_SECRET: z.string().min(32).optional()
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV === "production" && !env.DATABASE_URL) {
@@ -53,7 +59,9 @@ export interface Config {
   whatsapp?: WhatsAppConfig;
   webauthn?: WebAuthnConfig;
   totpEncryptionKey?: string;
+  deviceTokenEncryptionKey?: string;
   paymentHashSecret?: string;
+  adminUserIds?: string[];
   trustProxy?: boolean;
   ipIntelUrl?: string;
   ipIntelApiKey?: string;
@@ -82,7 +90,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       otpTemplate: parsed.data.WHATSAPP_OTP_TEMPLATE,
       otpTemplateLang: parsed.data.WHATSAPP_OTP_TEMPLATE_LANG
     },
+    adminUserIds: parseAdminUserIds(parsed.data.ADMIN_USER_IDS),
     totpEncryptionKey: parsed.data.TOTP_ENCRYPTION_KEY,
+    deviceTokenEncryptionKey: parsed.data.DEVICE_TOKEN_ENCRYPTION_KEY,
     paymentHashSecret: parsed.data.PAYMENT_HASH_SECRET,
     webauthn: {
       // Localhost defaults are development-only; production passkey
@@ -104,4 +114,16 @@ export function isWhatsAppConfigured(config: Config): boolean {
 
 export function isWebAuthnConfigured(config: Config): boolean {
   return Boolean(config.webauthn?.rpId && config.webauthn.origins.length > 0);
+}
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseAdminUserIds(raw: string | undefined): string[] {
+  const ids = raw?.split(",").map((v) => v.trim().toLowerCase()).filter(Boolean) ?? [];
+  for (const id of ids) {
+    if (!uuidPattern.test(id)) {
+      throw new Error("Invalid environment configuration: ADMIN_USER_IDS must be comma-separated user UUIDs");
+    }
+  }
+  return [...new Set(ids)];
 }

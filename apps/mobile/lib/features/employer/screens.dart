@@ -6,6 +6,7 @@ import '../applications/outcome.dart';
 import '../auth/session.dart';
 import '../profiles/screens.dart' show PhotoAvatar, employerPostReady;
 import '../stub/stub_data.dart' show StateBlock;
+import '../../services/device_location.dart';
 import 'data.dart';
 
 /// The employer's own jobs from GET /api/v1/employer/jobs.
@@ -257,6 +258,28 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
   int headcount = 1;
   String? error;
   bool preview = false, posting = false;
+  bool locOn = false, locBusy = false;
+  String? locMsg;
+
+  Future<void> _toggleLocation(bool on) async {
+    if (!on) {
+      setState(() { locOn = false; locMsg = null; lat.clear(); lng.clear(); });
+      return;
+    }
+    setState(() { locBusy = true; locMsg = null; });
+    final c = await coarseDeviceLocation((m) => locMsg = m);
+    if (!mounted) return;
+    setState(() {
+      locBusy = false;
+      if (c != null) {
+        locOn = true;
+        lat.text = c.lat.toStringAsFixed(3);
+        lng.text = c.lng.toStringAsFixed(3);
+        locMsg = 'Job location set from this phone (approximate). '
+            'Workers see area + distance only.';
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -354,6 +377,14 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
         const SizedBox(height: 12),
         TextField(controller: area, decoration: const InputDecoration(labelText: 'Area (workers see area only, not exact address)')),
         const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text("Use this phone's location for the job"),
+          subtitle: Text(locMsg ??
+              'Off: type coordinates below. On: approximate location only.'),
+          value: locOn,
+          onChanged: locBusy ? null : _toggleLocation,
+        ),
         Row(children: [
           Expanded(child: TextField(controller: lat, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), decoration: const InputDecoration(labelText: 'Latitude', hintText: '14.6819'))),
           const SizedBox(width: 12),

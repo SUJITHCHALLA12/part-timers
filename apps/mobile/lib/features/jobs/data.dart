@@ -37,7 +37,7 @@ class GuestJob {
       };
 }
 
-typedef JobQuery = ({String q, String? category});
+typedef JobQuery = ({String q, String? category, double? lat, double? lng});
 
 final dioProvider = Provider((_) => Dio(BaseOptions(
     baseUrl: apiV2Url,
@@ -52,6 +52,8 @@ final jobsProvider = FutureProvider.autoDispose.family<List<GuestJob>, JobQuery>
     'limit': 50,
     if (query.q.isNotEmpty) 'q': query.q,
     if (query.category != null) 'category': query.category,
+    if (query.lat != null) 'lat': query.lat,
+    if (query.lng != null) 'lng': query.lng,
   });
   return [for (final j in res.data!['data'] as List) GuestJob.fromJson(j as Map<String, dynamic>)];
 });

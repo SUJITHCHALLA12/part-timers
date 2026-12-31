@@ -5,7 +5,7 @@ import helmet from "helmet";
 import type { Config } from "./config";
 import { getPool } from "./db";
 import { ApiError, errorHandler } from "./errors";
-import { requestContext } from "./middleware";
+import { requestContext, stripInternalRewriteParam } from "./middleware";
 import { healthRouter } from "./modules/health/health.routes";
 import { PgJobsRepository, type JobsRepository } from "./modules/jobs/jobs.repository";
 import { jobsRouter } from "./modules/jobs/jobs.routes";
@@ -27,6 +27,8 @@ import { PgApplicationsRepository, type ApplicationsRepository } from "./modules
 import { applicationsRouter } from "./modules/applications/applications.routes";
 import { PgNotificationsRepository, type NotificationsRepository } from "./modules/notifications/notifications.repository";
 import { notificationsRouter } from "./modules/notifications/notifications.routes";
+import { PgMessagingRepository, type MessagingRepository } from "./modules/messaging/messaging.repository";
+import { messagingRouter } from "./modules/messaging/messaging.routes";
 import { PgPasskeyRepository, type PasskeyRepository } from "./modules/auth/passkey.repository";
 import { passkeyRouter } from "./modules/auth/passkey.routes";
 import { PasskeyService, type WebAuthnLib } from "./modules/auth/passkey.service";
@@ -35,6 +37,16 @@ import { totpRouter } from "./modules/auth/totp.routes";
 import { PgPaymentsRepository, type PaymentsRepository } from "./modules/payments/payments.repository";
 import { paymentsRouter } from "./modules/payments/payments.routes";
 import { TotpService } from "./modules/auth/totp.service";
+import { PgEarningsRepository, type EarningsRepository } from "./modules/earnings/earnings.repository";
+import { earningsRouter } from "./modules/earnings/earnings.routes";
+import { PgConsentRepository, type ConsentRepository } from "./modules/consent/consent.repository";
+import { consentRouter } from "./modules/consent/consent.routes";
+import { PgAdminReportsRepository, type AdminReportsRepository } from "./modules/admin-reports/admin-reports.repository";
+import { adminReportsRouter } from "./modules/admin-reports/admin-reports.routes";
+import { PgCertificatesRepository, type CertificatesRepository } from "./modules/certificates/certificates.repository";
+import { certificatesRouter } from "./modules/certificates/certificates.routes";
+import { PgDeviceTokensRepository, type DeviceTokensRepository } from "./modules/push/device-tokens.repository";
+import { pushRouter } from "./modules/push/push.routes";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
@@ -44,18 +56,25 @@ export interface AppDeps {
   profilesV1Repository?: ProfilesV1Repository;
   applicationsRepository?: ApplicationsRepository;
   notificationsRepository?: NotificationsRepository;
+  messagingRepository?: MessagingRepository;
   employerJobsRepository?: EmployerJobsRepository;
   savedJobsRepository?: SavedJobsRepository;
   passkeyRepository?: PasskeyRepository;
   webAuthnLib?: WebAuthnLib;
   totpRepository?: TotpRepository;
   paymentsRepository?: PaymentsRepository;
+  earningsRepository?: EarningsRepository;
+  consentRepository?: ConsentRepository;
+  adminReportsRepository?: AdminReportsRepository;
+  certificatesRepository?: CertificatesRepository;
+  deviceTokensRepository?: DeviceTokensRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
   const app = express();
   app.disable("x-powered-by");
   if (config.trustProxy) app.set("trust proxy", 1);
+  app.use(stripInternalRewriteParam);
   app.use(helmet());
   app.use(cors({
     origin: config.corsOrigins.length > 0 ? config.corsOrigins : false
@@ -135,6 +154,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgNotificationsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", notificationsRouter(notificationsRepository, jwtSecret ?? ""));
+  const messagingRepository = deps.messagingRepository ?? (config.databaseUrl
+    ? new PgMessagingRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", messagingRouter(messagingRepository, jwtSecret ?? ""));
   const employerJobsRepository = deps.employerJobsRepository ?? (config.databaseUrl
     ? new PgJobsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
@@ -147,6 +170,28 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgPaymentsRepository(getPool(config.databaseUrl, config.databaseUrlFallback), config.paymentHashSecret)
     : undefined);
   app.use("/api/v1", paymentsRouter(paymentsRepository, jwtSecret ?? ""));
+  const earningsRepository = deps.earningsRepository ?? (config.databaseUrl
+    ? new PgEarningsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", earningsRouter(earningsRepository, jwtSecret ?? ""));
+  const consentRepository = deps.consentRepository ?? (config.databaseUrl
+    ? new PgConsentRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", consentRouter(consentRepository, jwtSecret ?? ""));
+  const adminReportsRepository = deps.adminReportsRepository ?? (config.databaseUrl
+    ? new PgAdminReportsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", adminReportsRouter(adminReportsRepository, jwtSecret ?? "", config.adminUserIds ?? []));
+  const certificatesRepository = deps.certificatesRepository ?? (config.databaseUrl
+    ? new PgCertificatesRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", certificatesRouter(certificatesRepository, jwtSecret ?? ""));
+  const deviceTokensRepository = deps.deviceTokensRepository ?? (config.databaseUrl
+    ? new PgDeviceTokensRepository(
+        getPool(config.databaseUrl, config.databaseUrlFallback),
+        config.deviceTokenEncryptionKey)
+    : undefined);
+  app.use("/api/v1", pushRouter(deviceTokensRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;

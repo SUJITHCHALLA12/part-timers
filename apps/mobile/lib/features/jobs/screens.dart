@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../auth/session.dart';
 import '../profiles/screens.dart' show workerApplyReady;
 import '../worker/applications.dart';
+import '../../services/device_location.dart';
 import 'data.dart';
 import 'saved.dart';
 
@@ -17,6 +18,25 @@ abstract class S {
   static const details = 'Job details';
 }
 
+
+// Flipkart-style category slider data: icon tile, name below.
+const workKinds = <(String, IconData, String?)>[
+  ('All', Icons.grid_view, null),
+  ('Delivery', Icons.delivery_dining, 'Delivery'),
+  ('Shop helper', Icons.storefront, 'Shop helper'),
+  ('Café staff', Icons.coffee, 'Café'),
+  ('Cleaning', Icons.cleaning_services, 'Cleaning'),
+  ('Cooking', Icons.restaurant, 'Cooking'),
+  ('Tutoring', Icons.menu_book, 'Tutoring'),
+  ('Event help', Icons.celebration, 'Event'),
+  ('Driving', Icons.directions_car, 'Driving'),
+  ('Packing', Icons.inventory_2, 'Packing'),
+  ('Farm work', Icons.agriculture, 'Farm'),
+  ('Construction', Icons.construction, 'Construction'),
+  ('Household', Icons.home, 'Household'),
+  ('Office', Icons.business, 'Office'),
+];
+
 class GuestHome extends ConsumerStatefulWidget {
   const GuestHome({super.key});
   @override
@@ -24,9 +44,31 @@ class GuestHome extends ConsumerStatefulWidget {
 }
 
 class _GuestHomeState extends ConsumerState<GuestHome> {
-  JobQuery query = (q: '', category: null);
+  JobQuery query = (q: '', category: null, lat: null, lng: null);
+  bool locating = false;
+  String? locateMsg;
+
+  Future<void> _toggleLocation(bool on) async {
+    if (!on) {
+      setState(() {
+        locateMsg = null;
+        query = (q: query.q, category: query.category, lat: null, lng: null);
+      });
+      return;
+    }
+    setState(() { locating = true; locateMsg = null; });
+    final c = await coarseDeviceLocation((m) => locateMsg = m);
+    if (!mounted) return;
+    setState(() {
+      locating = false;
+      if (c != null) {
+        locateMsg = 'Showing jobs within 25 km of you.';
+        query = (q: query.q, category: query.category, lat: c.lat, lng: c.lng);
+      }
+    });
+  }
   int? days;
-  final categories = <String>{};
+  String? kind;
 
   bool _inRange(GuestJob j) {
     if (days == null) return true;
@@ -40,7 +82,6 @@ class _GuestHomeState extends ConsumerState<GuestHome> {
   @override
   Widget build(BuildContext context) {
     final jobs = ref.watch(jobsProvider(query));
-    categories.addAll([for (final j in jobs.valueOrNull ?? <GuestJob>[]) if (j.category.isNotEmpty) j.category]);
     Widget chip(String label, bool on, VoidCallback tap) => Padding(
         padding: const EdgeInsets.only(right: 8),
         child: ChoiceChip(label: Text(label), selected: on, onSelected: (_) => setState(tap)));
@@ -58,12 +99,24 @@ class _GuestHomeState extends ConsumerState<GuestHome> {
           TextField(
             textInputAction: TextInputAction.search,
             decoration: const InputDecoration(hintText: S.search, prefixIcon: Icon(Icons.search)),
-            onSubmitted: (v) => setState(() => query = (q: v.trim(), category: query.category)),
+            onSubmitted: (v) => setState(() => query = (q: v.trim(), category: query.category, lat: query.lat, lng: query.lng)),
           ),
-          row([
-            chip(S.all, query.category == null, () => query = (q: query.q, category: null)),
-            for (final c in categories) chip(c, query.category == c, () => query = (q: query.q, category: c)),
-          ]),
+          const Padding(padding: EdgeInsets.only(top: 12, bottom: 4),
+              child: Text('Kinds of part-time work', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+          SizedBox(height: 104, child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final (name, icon, term) in workKinds)
+              _CategoryTile(name: name, icon: icon, active: kind == term,
+                  onTap: () => setState(() { kind = kind == term ? null : term;
+                      query = (q: kind ?? '', category: null, lat: query.lat, lng: query.lng); })),
+          ])),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Location'),
+            subtitle: Text(locateMsg ??
+                'Off: browse all areas. On: jobs near you (approximate).'),
+            value: query.lat != null,
+            onChanged: locating ? null : _toggleLocation,
+          ),
           row([
             chip(S.any, days == null, () => days = null),
             chip(S.today, days == 1, () => days = 1),
@@ -85,6 +138,29 @@ class _GuestHomeState extends ConsumerState<GuestHome> {
         ]),
       ),
     );
+  }
+}
+
+/// Category tile: small icon image, name below, edge glow when selected.
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({required this.name, required this.icon, required this.active, required this.onTap});
+  final String name; final IconData icon; final bool active; final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    const brand = Color(0xFF037E41);
+    return Semantics(button: true, selected: active, label: name,
+      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(16),
+        child: SizedBox(width: 78, child: Column(children: [
+          Container(width: 62, height: 62,
+            decoration: BoxDecoration(color: const Color(0xFFE6F4EC), borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: active ? brand : Colors.transparent, width: 2),
+              boxShadow: active ? const [BoxShadow(color: Color(0x8C037E41), blurRadius: 16, spreadRadius: 3)] : null),
+            child: Icon(icon, size: 32, color: brand)),
+          const SizedBox(height: 6),
+          Text(name, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, fontWeight: active ? FontWeight.w700 : FontWeight.normal,
+                  color: active ? const Color(0xFF025C30) : null)),
+        ]))));
   }
 }
 
