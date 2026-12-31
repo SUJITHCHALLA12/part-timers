@@ -547,9 +547,6 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     const rows = result.rows as Array<Record<string, unknown>>;
     const page = rows.slice(0, query.limit);
     const jobs: GuestJob[] = page.map(toGuestJob);
-      shift_start_time: toShiftTime(row.shift_start_time),
-      shift_end_time: toShiftTime(row.shift_end_time),
-      pay_timing: toPayTiming(row.pay_timing),
     let nextCursor: string | null = null;
     if (rows.length > query.limit && page.length > 0) {
       const last = page[page.length - 1];
