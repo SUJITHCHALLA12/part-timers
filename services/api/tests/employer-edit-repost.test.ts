@@ -20,8 +20,8 @@ function fakePool(status: string, hiredCount = 0) {
         hired_count: hiredCount
       }] };
     }
-    if (text.includes("SELECT employer_id, status FROM jobs")) {
-      return { rows: [{ employer_id: EMPLOYER, status }] };
+    if (text.includes("SELECT employer_id, status, category FROM jobs")) {
+      return { rows: [{ employer_id: EMPLOYER, status, category: "Shop helper" }] };
     }
     if (text.includes("INSERT INTO jobs")) return { rows: [{ id: NEW_JOB }] };
     if (text.includes("COUNT(a.id)")) {
@@ -47,6 +47,14 @@ describe("employer edit/repost", () => {
     expect(edited.id).toBe(JOB);
     expect(open.queries.some((q) => q.text.startsWith("UPDATE jobs SET title"))).toBe(true);
 
+    // Editing with a display label stores the canonical slug, same
+    // as create; the label must not leak back into the row.
+    const relabel = fakePool("open");
+    await new PgJobsRepository(relabel.pool)
+      .editJob(JOB, EMPLOYER, { category: "Cooking / Kitchen" });
+    const update = relabel.queries.find((q) => q.text.startsWith("UPDATE jobs SET category"));
+    expect(update?.params).toEqual([JOB, "cooking"]);
+
     await expect(new PgJobsRepository(fakePool("closed").pool)
       .editJob(JOB, EMPLOYER, { title: "Nope nope" }))
       .rejects.toMatchObject({ status: 409, code: "JOB_NOT_EDITABLE" });
@@ -64,6 +72,8 @@ describe("employer edit/repost", () => {
     expect(reposted.id).toBe(NEW_JOB);
     const insert = closed.queries.find((q) => q.text.includes("INSERT INTO jobs"));
     expect(insert?.text).toContain("NULL, NULL, headcount, 'open'");
+    // A legacy label on the closed job is normalised in the clone.
+    expect(insert?.params).toEqual([JOB, "shop_helper"]);
 
     await expect(new PgJobsRepository(fakePool("open").pool).repostJob(JOB, EMPLOYER))
       .rejects.toMatchObject({ status: 409, code: "JOB_STILL_OPEN" });

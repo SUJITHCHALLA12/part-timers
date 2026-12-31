@@ -140,14 +140,17 @@ describe("guest job filter queries", () => {
       payPeriod: "day", minPayPaise: 30000, maxPayPaise: 50000
     });
     const { text, params } = queries[0];
-    expect(text).toContain("j.category = $1");
+    expect(text).toContain("= ANY($1::text[])");
     expect(text).toContain("j.area ILIKE $2");
     expect(text).toContain("j.pay_period = $3");
     expect(text).toContain("j.pay_amount_paise >= $4");
     expect(text).toContain("j.pay_amount_paise <= $5");
-    // Category labels normalise to the stored slug; area is a
-    // case-insensitive substring match.
-    expect(params).toEqual(["shop_helper", "%Tadipatri%", "day", 30000, 50000, 21]);
+    // Category filter matches the canonical slug plus legacy label
+    // aliases still stored on older rows; area is a case-insensitive
+    // substring match.
+    expect(params?.[0]).toEqual(
+      expect.arrayContaining(["shop_helper", "retail", "office_help"]));
+    expect(params?.slice(1)).toEqual(["%Tadipatri%", "day", 30000, 50000, 21]);
     expect(text).not.toContain("phone");
   });
 

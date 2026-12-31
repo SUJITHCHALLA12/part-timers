@@ -1,5 +1,6 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
+import { normalizeCategory } from "../jobs/categories";
 
 /**
  * Worker earnings, derived at read time from completed applications.
@@ -92,7 +93,7 @@ function toItem(row: Record<string, unknown>): EarningsItem {
     application_id: String(row.application_id),
     job_id: String(row.job_id),
     job_title: String(row.job_title),
-    category: String(row.category),
+    category: normalizeCategory(String(row.category)),
     area: String(row.area),
     employer_display_name: row.employer_display_name
       ? String(row.employer_display_name)
