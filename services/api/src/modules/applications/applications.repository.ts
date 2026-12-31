@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 import { insertNotification } from "../notifications/notifications.repository";
+import { normalizeCategory } from "../jobs/categories";
 import {
   toPayTiming, toShiftTime, type PayTiming
 } from "../jobs/jobs.repository";
@@ -180,7 +181,7 @@ export class PgApplicationsRepository implements ApplicationsRepository {
     return (result.rows as WorkerApplicationRow[]).map((row) => ({
       ...toApplication(row),
       title: row.title,
-      category: row.category,
+      category: normalizeCategory(String(row.category)),
       pay_amount_paise: row.pay_amount_paise,
       pay_period: row.pay_period,
       area: row.area,
