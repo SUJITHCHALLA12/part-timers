@@ -118,10 +118,10 @@ jobs:
           text, count = re.subn(r'android:label="[^"]*"', 'android:label="Part-Timers"', text, count=1)
           if count == 0:
               raise SystemExit("android:label not found in AndroidManifest.xml")
-          if "android.permission.INTERNET" not in text:
-              text = text.replace(
+          for permission in ("android.permission.INTERNET", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"):
+              text = text if permission in text else text.replace(
                   "<application",
-                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
+                  f'<uses-permission android:name="{permission}"/>\n    <application',
                   1,
               )
           manifest.write_text(text)
