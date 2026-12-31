@@ -3,6 +3,22 @@ export const slugify = (v) => String(v).toLowerCase().trim()
 export const titleCase = (slug) => slug.split('-').filter(Boolean)
   .map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 
+export const SITE_ORIGIN = 'https://part-timers.vercel.app';
+
+export const HOME_SEO = {
+  title: 'Part-Timers — part-time jobs near you',
+  description: 'Find part-time work near you or hire local help. Browse open jobs with clear pay, area and timings. No sign-in needed to browse, no fees charged to workers.',
+  path: '/',
+};
+
+/** Static routes prerendered at build time; single source for setSeo + prerender. */
+export const STATIC_SEO = {
+  safety: { title: 'Safety on Part-Timers — Part-Timers', description: 'Safety on Part-Timers for Part-Timers, local part-time work in India.', path: '/safety' },
+  terms: { title: 'Terms of use — Part-Timers', description: 'Terms of use for Part-Timers, local part-time work in India.', path: '/terms' },
+  privacy: { title: 'Privacy — Part-Timers', description: 'Privacy for Part-Timers, local part-time work in India.', path: '/privacy' },
+  help: { title: 'Help — Part-Timers', description: 'Help for Part-Timers, local part-time work in India.', path: '/help' },
+};
+
 function setTag(selector, create, attrs) {
   let el = document.head.querySelector(selector);
   if (!el) { el = create(); document.head.appendChild(el); }
