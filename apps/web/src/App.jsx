@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchJobs, fetchJobsMeta, fetchMe, isSignedIn, signOut } from './api.js';
 import OtpModal from './components/OtpModal.jsx';
+import LandingEmpty from './components/LandingEmpty.jsx';
 import VpnBanner from './components/VpnBanner.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import { Header, Hero, ProofBand, CategoryFilter, JobList, HowItWorks, EmployerPitch, Safety, Earnings, FAQ, Footer } from './components/sections.jsx';
@@ -159,8 +160,12 @@ export default function App() {
               </select>
             </label>
           </>)}
-          <JobList status={status} jobs={shown} slow={slow} retry={() => load()} signIn={signIn}
-            clear={clearFilters} filtered={filtered} onEmployers={goEmployers} />
+          {status === 'ready' && !jobs.length && !filtered ? (
+            <LandingEmpty onEmployers={goEmployers} />
+          ) : (
+            <JobList status={status} jobs={shown} slow={slow} retry={() => load()} signIn={signIn}
+              clear={clearFilters} filtered={filtered} onEmployers={goEmployers} />
+          )}
         </section>
         <HowItWorks /><EmployerPitch signIn={signIn} /><Safety /><Earnings meta={meta} /><FAQ />
       </>)}
