@@ -1,9 +1,8 @@
 // Prerender per-route SEO meta into static HTML for indexable routes, so
 // crawlers see the right title/description/canonical before any JS runs.
-// Home goes into dist/index.html itself: the filesystem serves it for "/"
-// ahead of any rewrite, so a separate home page would never be reached.
-// The plain SPA shell (no canonical) moves to dist/app.html, which the
-// catch-all rewrite serves for dynamic routes; setSeo injects their meta.
+// dist/index.html is the prerendered home page (filesystem wins for "/");
+// the plain SPA shell (no canonical) is kept as dist/app.html for dynamic
+// routes via the catch-all rewrite, so they never canonicalise to home.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +25,6 @@ function render({ title, description, path }) {
 await writeFile(join(dist, 'app.html'), shell);
 await writeFile(join(dist, 'index.html'), render(HOME_SEO));
 console.log(`prerendered / canonical ${SITE_ORIGIN}${HOME_SEO.path}`);
-
 for (const [route, meta] of Object.entries(STATIC_SEO)) {
   await mkdir(join(dist, route), { recursive: true });
   await writeFile(join(dist, route, 'index.html'), render(meta));
