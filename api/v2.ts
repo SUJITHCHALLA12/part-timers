@@ -19,6 +19,10 @@ export default function handler(req: IncomingMessage, res: ServerResponse): void
     url.searchParams.delete("__path");
     const query = url.searchParams.toString();
     req.url = `/api/v1/${path}${query ? `?${query}` : ""}`;
+    // Drop any parsed-URL cache from before the rewrite, or Express
+    // query parsing can still see the internal __path parameter.
+    delete (req as unknown as { _parsedUrl?: unknown })._parsedUrl;
+    (req as unknown as { originalUrl?: string }).originalUrl = req.url;
   }
   app(req, res);
 }
