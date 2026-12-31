@@ -1,6 +1,9 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 import { normalizeCategory } from "../jobs/categories";
+import {
+  toPayTiming, toShiftTime, type PayTiming
+} from "../jobs/jobs.repository";
 
 export interface SavedJob {
   id: string;
@@ -12,6 +15,9 @@ export interface SavedJob {
   area: string;
   starts_at: string | null;
   ends_at: string | null;
+  shift_start_time: string | null;
+  shift_end_time: string | null;
+  pay_timing: PayTiming | null;
   status: string;
   created_at: string;
   employer_name: string | null;
@@ -59,7 +65,8 @@ export class PgSavedJobsRepository implements SavedJobsRepository {
   async list(userId: string): Promise<SavedJob[]> {
     const result = await this.pool.query(
       `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise,
-              j.pay_period, j.area, j.starts_at, j.ends_at, j.status,
+              j.pay_period, j.area, j.starts_at, j.ends_at, j.shift_start_time,
+              j.shift_end_time, j.pay_timing, j.status,
               j.created_at, j.headcount,
               u.display_name AS employer_name,
               (SELECT COUNT(*)::int FROM applications a WHERE a.job_id = j.id
@@ -84,6 +91,9 @@ export class PgSavedJobsRepository implements SavedJobsRepository {
       area: String(row.area),
       starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
       ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+      shift_start_time: toShiftTime(row.shift_start_time),
+      shift_end_time: toShiftTime(row.shift_end_time),
+      pay_timing: toPayTiming(row.pay_timing),
       status: String(row.status),
       created_at: new Date(row.created_at as string).toISOString(),
       employer_name: row.employer_name ? String(row.employer_name) : null,
