@@ -39,7 +39,39 @@ class _BackFallback extends StatelessWidget {
       );
 }
 
-final _router = GoRouter(routes: [
+/// Unknown deep link: explain and offer Home instead of an error screen.
+class _NotFoundScreen extends StatelessWidget {
+  const _NotFoundScreen();
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Part-Timers')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.search_off_outlined, size: 48),
+              const SizedBox(height: 16),
+              Text('Page not found',
+                  style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              const Text('That link does not lead anywhere in Part-Timers.',
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: () => context.go('/'),
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52)),
+                child: const Text('Go to jobs'),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+final _router = GoRouter(
+  errorBuilder: (_, __) => const _NotFoundScreen(),
+  routes: [
   GoRoute(path: '/', builder: (_, __) => const StartGate()),
   GoRoute(path: '/login', builder: (_, __) => _inner(const OtpLoginScreen())),
   GoRoute(
@@ -82,4 +114,5 @@ final _router = GoRouter(routes: [
   GoRoute(path: '/earnings', builder: (_, __) => _inner(const EarningsScreen())),
   GoRoute(path: '/payment-details', builder: (_, __) => _inner(const PaymentDetailsScreen())),
   GoRoute(path: '/settings', builder: (_, __) => _inner(const SettingsScreen())),
-]);
+  ],
+);
