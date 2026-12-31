@@ -257,6 +257,23 @@ describe("job post v2 repository", () => {
       .rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" });
   });
 
+  it("repost rejects a legacy post carrying contact details", async () => {
+    const queries: string[] = [];
+    const run = async (text: string) => {
+      queries.push(text);
+      return { rows: [{
+        employer_id: EMPLOYER, status: "closed", category: "shop_helper",
+        title: "Helper wanted, call 9876543210", description: ""
+      }] };
+    };
+    const pool = { query: run,
+      connect: async () => ({ query: run, release: () => undefined }) };
+    const repo = new PgJobsRepository(pool as unknown as DbPool);
+    await expect(repo.repostJob(JOB, EMPLOYER))
+      .rejects.toMatchObject({ status: 400, code: "CONTACT_DETAILS_NOT_ALLOWED" });
+    expect(queries.some((q) => q.includes("INSERT INTO jobs"))).toBe(false);
+  });
+
   it("guest payload carries shift window and pay timing, trimmed to HH:MM", async () => {
     const run = async () => ({ rows: [{
       id: JOB, title: "Evening shop helper", category: "shop_helper",
