@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { slugify } from '../seo.js';
 import { fetchSavedJobs, isSignedIn } from '../api.js';
 import { SaveButton } from './Activity.jsx';
+import LocationToggle from './LocationToggle.jsx';
 
 export const Header = ({ signIn, user, onDashboard, onSignOut, onEmployers }) => (
   <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav><a href="#jobs">Jobs</a><a href="#how">How it works</a><a href="#safety">Safety</a>
@@ -10,7 +11,7 @@ export const Header = ({ signIn, user, onDashboard, onSignOut, onEmployers }) =>
       <button onClick={onSignOut}>Sign out</button></>
       : <button className="cta" onClick={() => signIn()}>Sign in</button>}</nav></header>);
 
-export function Hero({ query, setQuery, area, setArea, areas, onSearch, onLocate, locating, locateMsg }) {
+export function Hero({ query, setQuery, area, setArea, areas, onSearch, locationOn, onLocationToggle, locating, locateMsg }) {
   return (
     <section className="hero">
       <h1>Find part-time work near you</h1>
@@ -23,10 +24,8 @@ export function Hero({ query, setQuery, area, setArea, areas, onSearch, onLocate
         <button className="cta" type="submit">Search jobs</button>
       </form>
       <div className="hero-actions">
-        <button type="button" onClick={onLocate} disabled={locating}>
-          {locating ? 'Finding your location…' : 'Use my location'}
-        </button>
-        {locateMsg && <span role="status">{locateMsg}</span>}
+        <LocationToggle on={locationOn} busy={locating} onChange={onLocationToggle}
+          hint={locating ? 'Finding your location…' : locateMsg} />
       </div>
       {areas.length > 0 && (
         <div className="chips center" aria-label="Areas with open jobs">

@@ -43,3 +43,16 @@ export function normalizeCategory(raw: string): string {
     .replace(/^_+|_+$/g, "");
   return ALIASES[slug] ?? slug;
 }
+
+/**
+ * Every slugified stored value that means the same category as `raw`:
+ * the canonical slug plus each known alias key. Rows written before
+ * normalisation may still hold a display label ("Shop helper",
+ * "Cooking / Kitchen"); slugifying the stored value in SQL and
+ * matching against these keys finds them until a data backfill runs.
+ */
+export function categoryMatchKeys(raw: string): string[] {
+  const slug = normalizeCategory(raw);
+  const keys = Object.keys(ALIASES).filter((key) => ALIASES[key] === slug);
+  return keys.includes(slug) ? keys : [slug, ...keys];
+}

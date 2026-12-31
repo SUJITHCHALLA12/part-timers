@@ -113,7 +113,7 @@ class WorkerDashboard extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     final stub = ref.watch(stubProvider);
     final profile = ref.watch(myProfileProvider);
-    final jobs = ref.watch(jobsProvider((q: '', category: null)));
+    final jobs = ref.watch(jobsProvider((q: '', category: null, lat: null, lng: null)));
     final applications = ref.watch(applicationsProvider);
     final active = applications.valueOrNull?.where((a) => a.status != 'withdrawn').length ?? 0;
     final name = profile.valueOrNull?.displayName ?? session.valueOrNull?.name;
@@ -123,7 +123,7 @@ class WorkerDashboard extends ConsumerWidget {
         IconButton(tooltip: 'Saved jobs', icon: const Icon(Icons.bookmark_outline), onPressed: () => context.push('/saved')),
       ]),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(jobsProvider((q: '', category: null)).future),
+        onRefresh: () => ref.refresh(jobsProvider((q: '', category: null, lat: null, lng: null)).future),
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
           Text(name == null || name.isEmpty ? 'Find part-time work near you' : 'Namaste, $name',
               style: Theme.of(context).textTheme.headlineSmall),
@@ -156,7 +156,7 @@ class WorkerDashboard extends ConsumerWidget {
             loading: () => const [LinearProgressIndicator(), Text('Loading jobs. This can take a while on slow networks.')],
             error: (e, _) => [
               const Text('Could not load jobs. Check your connection.'),
-              FilledButton(onPressed: () => ref.invalidate(jobsProvider((q: '', category: null))), child: const Text('Try again')),
+              FilledButton(onPressed: () => ref.invalidate(jobsProvider((q: '', category: null, lat: null, lng: null))), child: const Text('Try again')),
             ],
             data: (list) => list.isEmpty
                 ? const [Text('No open jobs right now. Pull down to refresh, or widen your area.')]
@@ -335,7 +335,7 @@ class SavedJobsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final saved = ref.watch(stubProvider).savedIds;
-    final jobs = ref.watch(jobsProvider((q: '', category: null)));
+    final jobs = ref.watch(jobsProvider((q: '', category: null, lat: null, lng: null)));
     return Scaffold(
       appBar: AppBar(title: const Text('Saved jobs')),
       body: saved.isEmpty
@@ -360,7 +360,7 @@ class SavedJobsScreen extends ConsumerWidget {
                 title: 'Could not load saved jobs',
                 text: 'Check your connection and try again.',
                 action: 'Try again',
-                onAction: () => ref.invalidate(jobsProvider((q: '', category: null))),
+                onAction: () => ref.invalidate(jobsProvider((q: '', category: null, lat: null, lng: null))),
               ),
               data: (list) {
                 final shown = list.where((j) => saved.contains(j.id)).toList();

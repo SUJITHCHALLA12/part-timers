@@ -1,4 +1,4 @@
-import { normalizeCategory, WORK_CATEGORIES } from "../src/modules/jobs/categories";
+import { categoryMatchKeys, normalizeCategory, WORK_CATEGORIES } from "../src/modules/jobs/categories";
 
 describe("category taxonomy", () => {
   it("normalises display labels from web/mobile forms to profile slugs", () => {
@@ -19,5 +19,13 @@ describe("category taxonomy", () => {
     }
     expect(normalizeCategory("Pet Sitting")).toBe("pet_sitting");
     expect(normalizeCategory("  Tutoring  ")).toBe("tutoring");
+  });
+
+  it("match keys cover the slug and every legacy label alias", () => {
+    expect(categoryMatchKeys("Shop helper")).toEqual(
+      expect.arrayContaining(["shop_helper", "retail", "office_help"]));
+    expect(categoryMatchKeys("cooking")).toEqual(
+      expect.arrayContaining(["cooking", "cooking_kitchen", "kitchen", "cafe"]));
+    expect(categoryMatchKeys("Pet Sitting")).toEqual(["pet_sitting"]);
   });
 });

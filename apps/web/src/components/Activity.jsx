@@ -68,10 +68,10 @@ export function Notifications({ onUnreadChange }) {
   const list = useLoad(() => fetchNotifications(50));
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const unread = (list.data ?? []).filter((n) => !n.read_at).length;
+  const [unread, setUnread] = useState(null);
 
   const refreshUnread = useCallback(() => {
-    fetchUnreadCount().then((n) => onUnreadChange?.(n)).catch(() => {});
+    fetchUnreadCount().then((n) => { setUnread(n); onUnreadChange?.(n); }).catch(() => {});
   }, [onUnreadChange]);
   useEffect(() => { refreshUnread(); }, [refreshUnread]);
 
@@ -85,9 +85,9 @@ export function Notifications({ onUnreadChange }) {
   return (<>
     <h2>Notifications</h2>
     {error && <p role="alert">{error}</p>}
-    {list.status === 'ready' && list.data.length > 0 && (
+    {list.status === 'ready' && (list.data.length > 0 || unread > 0) && (
       <p>{unread > 0 ? `${unread} unread` : 'All caught up'}{' '}
-        <button type="button" disabled={busy === 'all' || unread === 0}
+        <button type="button" disabled={busy === 'all' || !unread}
           onClick={() => act('all', markAllNotificationsRead)}>
           {busy === 'all' ? 'Marking…' : 'Mark all read'}
         </button>
@@ -228,7 +228,8 @@ export function EditJobForm({ job, onDone, onCancel }) {
     };
     if (form.lat.trim() || form.lng.trim()) {
       const lat = Number(form.lat); const lng = Number(form.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)
+      if (!form.lat.trim() || !form.lng.trim()
+        || !Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)
         || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
         return setError('Enter both latitude and longitude, or leave both blank to keep the current location.');
       }

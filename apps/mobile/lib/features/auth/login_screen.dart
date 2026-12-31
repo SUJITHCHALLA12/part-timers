@@ -46,6 +46,17 @@ class _State extends ConsumerState<OtpLoginScreen> {
     if (mounted) setState(() => busy = false);
   }
 
+  void _startCooldown(int seconds) {
+    timer?.cancel();
+    cooldown = seconds < 0 ? 0 : seconds;
+    if (cooldown == 0) return;
+    timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) { t.cancel(); return; }
+      setState(() => cooldown = cooldown > 0 ? cooldown - 1 : 0);
+      if (cooldown <= 0) t.cancel();
+    });
+  }
+
   Future<void> send() async {
     if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone.text)) {
       setState(() => error = _S.badPhone);
@@ -55,12 +66,8 @@ class _State extends ConsumerState<OtpLoginScreen> {
       final number = '+91${phone.text}';
       final seconds = await ref.read(sessionProvider.notifier).requestOtp(number);
       if (!mounted) return;
-      timer?.cancel();
-      timer = Timer.periodic(const Duration(seconds: 1), (t) {
-        setState(() => cooldown--);
-        if (cooldown <= 0) t.cancel();
-      });
-      setState(() { sentTo = number; cooldown = seconds; });
+      setState(() => sentTo = number);
+      _startCooldown(seconds);
     });
   }
 
@@ -71,9 +78,23 @@ class _State extends ConsumerState<OtpLoginScreen> {
     }
     await run(() async {
       await ref.read(sessionProvider.notifier).verify(sentTo!, code.text);
-      if (mounted) context.pop(true);
+      if (!mounted) return;
+      // Deep-linked sign-in has nothing to pop to: go home instead.
+      if (context.canPop()) {
+        context.pop(true);
+      } else {
+        context.go('/');
+      }
     });
   }
+
+  void _backToPhone() => setState(() {
+        sentTo = null;
+        error = null;
+        code.clear();
+        timer?.cancel();
+        cooldown = 0;
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -83,13 +104,7 @@ class _State extends ConsumerState<OtpLoginScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || busy) return;
         // Code step: back returns to phone entry, not out of sign-in.
-        setState(() {
-          sentTo = null;
-          error = null;
-          code.clear();
-          timer?.cancel();
-          cooldown = 0;
-        });
+        _backToPhone();
       },
       child: Scaffold(
       appBar: AppBar(title: const Text(_S.title)),
@@ -101,20 +116,27 @@ class _State extends ConsumerState<OtpLoginScreen> {
           controller: entering ? phone : code,
           autofocus: true,
           keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          autofillHints: [entering ? AutofillHints.telephoneNumber : AutofillHints.oneTimeCode],
           inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(entering ? 10 : 6)],
           decoration: InputDecoration(labelText: entering ? _S.phone : _S.code, prefixText: entering ? '+91 ' : null, errorText: error),
+          onChanged: (_) { if (error != null) setState(() => error = null); },
           onSubmitted: (_) => entering ? send() : verify(),
         ),
         const SizedBox(height: 16),
-        FilledButton(onPressed: busy ? null : (entering ? send : verify), child: Text(entering ? _S.send : _S.verify)),
-        if (busy) ...const [LinearProgressIndicator(), Text(_S.wait)],
+        FilledButton(
+          onPressed: busy ? null : (entering ? send : verify),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          child: Text(entering ? _S.send : _S.verify),
+        ),
+        if (busy) ...const [SizedBox(height: 16), LinearProgressIndicator(), SizedBox(height: 8), Text(_S.wait)],
         if (!entering) ...[
           TextButton(
             onPressed: busy || cooldown > 0 ? null : send,
             child: Text(cooldown > 0 ? '${_S.resend} (${cooldown}s)' : _S.resend),
           ),
           TextButton(
-            onPressed: busy ? null : () => setState(() { sentTo = null; error = null; code.clear(); timer?.cancel(); cooldown = 0; }),
+            onPressed: busy ? null : _backToPhone,
             child: const Text(_S.change),
           ),
         ],

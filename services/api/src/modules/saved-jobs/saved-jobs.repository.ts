@@ -1,5 +1,6 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
+import { normalizeCategory } from "../jobs/categories";
 
 export interface SavedJob {
   id: string;
@@ -76,7 +77,7 @@ export class PgSavedJobsRepository implements SavedJobsRepository {
     return (result.rows as Array<Record<string, unknown>>).map((row) => ({
       id: String(row.id),
       title: String(row.title),
-      category: String(row.category),
+      category: normalizeCategory(String(row.category)),
       description: String(row.description),
       pay_amount_paise: Number(row.pay_amount_paise),
       pay_period: String(row.pay_period),
