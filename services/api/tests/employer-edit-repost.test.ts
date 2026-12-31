@@ -63,7 +63,8 @@ describe("employer edit/repost", () => {
     const reposted = await new PgJobsRepository(closed.pool).repostJob(JOB, EMPLOYER);
     expect(reposted.id).toBe(NEW_JOB);
     const insert = closed.queries.find((q) => q.text.includes("INSERT INTO jobs"));
-    expect(insert?.text).toContain("NULL, NULL, headcount, 'open'");
+    expect(insert?.text).toContain("NULL, NULL, shift_start_time, shift_end_time,");
+    expect(insert?.text).toContain("pay_timing, headcount, 'open'");
 
     await expect(new PgJobsRepository(fakePool("open").pool).repostJob(JOB, EMPLOYER))
       .rejects.toMatchObject({ status: 409, code: "JOB_STILL_OPEN" });

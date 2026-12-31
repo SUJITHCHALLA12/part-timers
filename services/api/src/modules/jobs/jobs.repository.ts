@@ -1,6 +1,12 @@
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 import { normalizeCategory } from "./categories";
+import { assertNoContactDetails } from "./contact-filter";
+
+export const PAY_TIMINGS = [
+  "end_of_shift", "daily", "weekly", "monthly", "on_completion"
+] as const;
+export type PayTiming = (typeof PAY_TIMINGS)[number];
 
 export interface GuestJob {
   id: string;
@@ -12,6 +18,12 @@ export interface GuestJob {
   area: string;
   starts_at: string | null;
   ends_at: string | null;
+  // Daily shift window as local wall-clock "HH:MM"; null on posts
+  // created before job post v2. An end at or before the start (other
+  // than equal, which is rejected) means the shift ends next day.
+  shift_start_time: string | null;
+  shift_end_time: string | null;
+  pay_timing: PayTiming | null;
   status: string;
   distance_m: number | null;
   created_at: string;
@@ -57,6 +69,9 @@ export interface CreateJobInput {
   lng: number;
   starts_at?: string;
   ends_at?: string;
+  shift_start_time: string;
+  shift_end_time: string;
+  pay_timing: PayTiming;
   headcount: number;
 }
 
@@ -70,6 +85,9 @@ export interface CreatedJob {
   area: string;
   starts_at: string | null;
   ends_at: string | null;
+  shift_start_time: string | null;
+  shift_end_time: string | null;
+  pay_timing: PayTiming | null;
   headcount: number;
   status: "open";
   created_at: string;
@@ -139,6 +157,15 @@ export function approximateDistance(distanceM: number | null): number | null {
   return Math.max(500, Math.round(distanceM / 500) * 500);
 }
 
+// Postgres TIME comes back as "HH:MM:SS"; the API speaks "HH:MM".
+export function toShiftTime(value: unknown): string | null {
+  return value ? String(value).slice(0, 5) : null;
+}
+
+export function toPayTiming(value: unknown): PayTiming | null {
+  return value ? (String(value) as PayTiming) : null;
+}
+
 function toEmployerJob(row: Record<string, unknown>): EmployerJob {
   return {
     id: String(row.id),
@@ -150,6 +177,9 @@ function toEmployerJob(row: Record<string, unknown>): EmployerJob {
     area: String(row.area),
     starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
     ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+    shift_start_time: toShiftTime(row.shift_start_time),
+    shift_end_time: toShiftTime(row.shift_end_time),
+    pay_timing: toPayTiming(row.pay_timing),
     headcount: Number(row.headcount),
     status: String(row.status),
     created_at: new Date(row.created_at as string).toISOString(),
@@ -165,6 +195,9 @@ function toGuestJob(row: Record<string, unknown>): GuestJob {
     pay_period: String(row.pay_period), area: String(row.area),
     starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
     ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+    shift_start_time: toShiftTime(row.shift_start_time),
+    shift_end_time: toShiftTime(row.shift_end_time),
+    pay_timing: toPayTiming(row.pay_timing),
     status: String(row.status),
     distance_m: approximateDistance(row.distance_m === null || row.distance_m === undefined ? null : Number(row.distance_m)),
     created_at: new Date(row.created_at as string).toISOString(),
@@ -177,22 +210,26 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
   constructor(private pool: DbPool) {}
 
   async createJob(employerId: string, input: CreateJobInput): Promise<CreatedJob> {
+    assertNoContactDetails(input.title, input.description);
     const result = await this.pool.query(
       `INSERT INTO jobs (
          employer_id, title, category, description, pay_amount_paise, pay_period,
-         area, location, starts_at, ends_at, headcount, status
+         area, location, starts_at, ends_at, shift_start_time, shift_end_time,
+         pay_timing, headcount, status
        )
        VALUES (
          $1, $2, $3, $4, $5, $6, $7,
          ST_SetSRID(ST_MakePoint($8, $9), 4326)::geography,
-         $10, $11, $12, 'open'
+         $10, $11, $12, $13, $14, $15, 'open'
        )
        RETURNING id, title, category, description, pay_amount_paise, pay_period,
-                 area, starts_at, ends_at, headcount, status, created_at`,
+                 area, starts_at, ends_at, shift_start_time, shift_end_time,
+                 pay_timing, headcount, status, created_at`,
       [
         employerId, input.title, normalizeCategory(input.category), input.description, input.pay_amount_paise,
         input.pay_period, input.area, input.lng, input.lat, input.starts_at ?? null,
-        input.ends_at ?? null, input.headcount
+        input.ends_at ?? null, input.shift_start_time, input.shift_end_time,
+        input.pay_timing, input.headcount
       ]
     );
     const row = result.rows[0] as Record<string, unknown>;
@@ -206,6 +243,9 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       area: String(row.area),
       starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
       ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+      shift_start_time: toShiftTime(row.shift_start_time),
+      shift_end_time: toShiftTime(row.shift_end_time),
+      pay_timing: toPayTiming(row.pay_timing),
       headcount: Number(row.headcount),
       status: "open",
       created_at: new Date(row.created_at as string).toISOString()
@@ -215,7 +255,8 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
   async listForEmployer(employerId: string): Promise<EmployerJob[]> {
     const result = await this.pool.query(
       `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise,
-              j.pay_period, j.area, j.starts_at, j.ends_at, j.headcount,
+              j.pay_period, j.area, j.starts_at, j.ends_at,
+              j.shift_start_time, j.shift_end_time, j.pay_timing, j.headcount,
               j.status, j.created_at,
               COUNT(a.id)::int AS applicant_count
        FROM jobs j
@@ -245,7 +286,8 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     );
     const result = await this.pool.query(
       `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise,
-              j.pay_period, j.area, j.starts_at, j.ends_at, j.headcount,
+              j.pay_period, j.area, j.starts_at, j.ends_at,
+              j.shift_start_time, j.shift_end_time, j.pay_timing, j.headcount,
               j.status, j.created_at,
               COUNT(a.id)::int AS applicant_count
        FROM jobs j
@@ -261,7 +303,8 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
   private async employerJobById(jobId: string): Promise<EmployerJob> {
     const result = await this.pool.query(
       `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise,
-              j.pay_period, j.area, j.starts_at, j.ends_at, j.headcount,
+              j.pay_period, j.area, j.starts_at, j.ends_at,
+              j.shift_start_time, j.shift_end_time, j.pay_timing, j.headcount,
               j.status, j.created_at,
               COUNT(a.id)::int AS applicant_count
        FROM jobs j
@@ -298,6 +341,16 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       throw new ApiError(409, "HEADCOUNT_BELOW_HIRED",
         "Headcount cannot go below the number already hired");
     }
+    assertNoContactDetails(input.title, input.description);
+    if ((input.shift_start_time === undefined) !== (input.shift_end_time === undefined)) {
+      throw new ApiError(400, "VALIDATION_ERROR",
+        "shift_start_time and shift_end_time must be sent together");
+    }
+    if (input.shift_start_time !== undefined &&
+        input.shift_start_time === input.shift_end_time) {
+      throw new ApiError(400, "VALIDATION_ERROR",
+        "shift_end_time must differ from shift_start_time");
+    }
     const startsAt = input.starts_at ?? (row.starts_at ? new Date(row.starts_at).toISOString() : null);
     const endsAt = input.ends_at ?? (row.ends_at ? new Date(row.ends_at).toISOString() : null);
     if (startsAt && endsAt && Date.parse(endsAt) < Date.parse(startsAt)) {
@@ -317,6 +370,9 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     if (input.area !== undefined) add("area", input.area);
     if (input.starts_at !== undefined) add("starts_at", input.starts_at);
     if (input.ends_at !== undefined) add("ends_at", input.ends_at);
+    if (input.shift_start_time !== undefined) add("shift_start_time", input.shift_start_time);
+    if (input.shift_end_time !== undefined) add("shift_end_time", input.shift_end_time);
+    if (input.pay_timing !== undefined) add("pay_timing", input.pay_timing);
     if (input.headcount !== undefined) add("headcount", input.headcount);
     if (input.lat !== undefined && input.lng !== undefined) {
       params.push(input.lng, input.lat);
@@ -350,10 +406,12 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     const inserted = await this.pool.query(
       `INSERT INTO jobs (
          employer_id, title, category, description, pay_amount_paise, pay_period,
-         area, location, starts_at, ends_at, headcount, status
+         area, location, starts_at, ends_at, shift_start_time, shift_end_time,
+         pay_timing, headcount, status
        )
        SELECT employer_id, title, category, description, pay_amount_paise, pay_period,
-              area, location, NULL, NULL, headcount, 'open'
+              area, location, NULL, NULL, shift_start_time, shift_end_time,
+              pay_timing, headcount, 'open'
        FROM jobs WHERE id = $1
        RETURNING id`,
       [jobId]
@@ -399,7 +457,8 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
     const sql = `
       SELECT * FROM (
         SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise, j.pay_period,
-               j.area, j.starts_at, j.ends_at, j.status, j.created_at, j.headcount,
+               j.area, j.starts_at, j.ends_at, j.shift_start_time, j.shift_end_time,
+               j.pay_timing, j.status, j.created_at, j.headcount,
                u.display_name AS employer_name,
                (SELECT COUNT(*)::int FROM applications a WHERE a.job_id = j.id
                  AND a.status IN ('applied', 'shortlisted', 'offered', 'hired')) AS applicant_count,
@@ -424,6 +483,9 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       area: String(row.area),
       starts_at: row.starts_at ? new Date(row.starts_at as string).toISOString() : null,
       ends_at: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
+      shift_start_time: toShiftTime(row.shift_start_time),
+      shift_end_time: toShiftTime(row.shift_end_time),
+      pay_timing: toPayTiming(row.pay_timing),
       status: String(row.status),
       distance_m: approximateDistance(row.distance_m === null ? null : Number(row.distance_m)),
       created_at: new Date(row.created_at as string).toISOString(),
@@ -449,7 +511,8 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
   async getGuestJob(id: string): Promise<GuestJob | null> {
     const result = await this.pool.query(
       `SELECT j.id, j.title, j.category, j.description, j.pay_amount_paise, j.pay_period,
-              j.area, j.starts_at, j.ends_at, j.status, j.created_at, j.headcount,
+              j.area, j.starts_at, j.ends_at, j.shift_start_time, j.shift_end_time,
+              j.pay_timing, j.status, j.created_at, j.headcount,
               u.display_name AS employer_name,
               (SELECT COUNT(*)::int FROM applications a WHERE a.job_id = j.id
                 AND a.status IN ('applied', 'shortlisted', 'offered', 'hired')) AS applicant_count

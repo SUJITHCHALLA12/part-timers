@@ -66,7 +66,8 @@ rating. Exact work address is hire-only. Phone is hire-only.
 | Tier | Fields |
 |---|---|
 | Gate (v1, partly) | Title, category (shared taxonomy), description/duties, pay amount + period, area + location, headcount |
-| Gate (next) | Date or recurrence, start/end time, pay timing and method (e.g. end of shift, cash/UPI), apply-by date — pay and shift time are mandatory on every post, no exceptions |
+| Gate (next) | Date or recurrence, apply-by date, pay method (e.g. cash/UPI) |
+| Gate (v2) | Shift start/end time (local HH:MM; end earlier than start = ends next day) and pay timing (`end_of_shift`/`daily`/`weekly`/`monthly`/`on_completion`) are mandatory on every new post; posts from before v2 keep nulls and an edit may omit them (grandfathered) or fill them in. Title/description must not contain phone numbers, emails or messaging/payment handles — contact is revealed only after an accepted offer |
 | Optional (next) | Requirements, languages needed, physical demands, night shift flag, meals/transport provided, what to bring, supervisor name (hire-only) |
 
 Exact address and supervisor contact are hire-only; guests and
@@ -113,9 +114,11 @@ within 2 km · Hindi") rather than a score.
 ## Gap list (next, dependency order)
 
 1. Consent versioning on signup/profile gates.
-2. Job post v2: mandatory date/start/end/recurrence, pay timing +
-   method, apply-by; contact-detail filter in free text (phone/UPI
-   patterns, including spelled-out numerals).
+2. Job post v2 (partly done): mandatory shift start/end + pay
+   timing on new posts and the contact-detail filter in free text
+   (phone/handle patterns, including spelled-out numerals) are in
+   the API; still next are mandatory date/recurrence, pay method
+   and apply-by.
 3. Certificate/licence badges (name + expiry, no files).
 4. Account deletion + report review tooling (reports already land
    as open rows from #55).
