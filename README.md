@@ -38,14 +38,15 @@ In short: if the job needs a person to physically be there, Part-Timers is the p
 
 ## Current code
 
-Status at 29 Dec 2026 (PRs through #55 merged):
+Status at 31 Dec 2026 (merged through #89; open PRs listed below are
+not merged):
 
 | Part | Built | Stubbed / planned |
 |---|---|---|
 | Legacy API | Deleted (it exposed phone numbers); non-v1 `/api/*` returns 404 | — |
-| Web (`apps/web`) | React + Vite landing, worker/employer dashboards (#48), SEO (#51-#53) | Testimonials placeholder; messages/notifications/earnings not available |
-| Mobile (`apps/mobile`) | Flutter screens on v2 API: OTP, apply/history, post-a-job (#46), employer dashboard/applicants (#49), offer/accept contact (#54) | Saved jobs local only; edit/repost, earnings/messages/notifications placeholders |
-| v2 API (`services/api/src/`) | TypeScript Express, PostgreSQL/PostGIS (primary/fallback), OTP auth with atomic race fixes (#47), applications, employer posting/review, offer/accept hiring (#54), passkeys/TOTP (#34), migrations 0001-0007 | Completion/ratings, saved jobs, notifications, messaging/earnings backends pending; real WhatsApp OTP send is an owner setup step |
+| Web (`apps/web`) | React + Vite landing, worker/employer dashboards (#48), SEO (#51-#53, #70, #71), category slider (#85) | Saved jobs/notifications/ratings/edit-repost/deletion wiring open in #73; location picker/toggle open in #72/#84/#90; testimonials placeholder |
+| Mobile (`apps/mobile`) | Flutter screens on v2 API: OTP, apply/history, post-a-job (#46), employer dashboard/applicants (#49), offer/accept contact (#54), profile photo (#65), back navigation (#66) | Wiring for saved jobs/notifications/ratings/edit-repost/deletion open in #74; messages/earnings screens not yet wired to the merged backends |
+| v2 API (`services/api/src/`) | TypeScript Express, PostgreSQL/PostGIS (primary/fallback), OTP auth (#47), applications, employer posting/review/edit/repost, offer/accept hiring (#54), completion + ratings (#57), saved jobs (#63), notifications (#64), account deletion (#62), payment details (#67-#69), messaging (#77), earnings (#78), job filters + cursor paging (#83), consent versioning (#86), report review (#87), certificate badges (#88), category normalisation (#89); migrations 0001-0012 and 0014-0017 on `main`, 0013-0017 applied on both databases | Job-post v2 held in #76 (migration 0013, needs client form fields); push device tokens (#93, migration 0018) and category backfill (#94, migration 0019) open pending both-database confirmation; real WhatsApp OTP send is an owner setup step; no live payouts yet |
 
 Live: https://part-timers.vercel.app/ ·
 APK: https://github.com/SUJITHCHALLA12/part-timers/releases/download/v0.1.0/part-timers-v0.1.0.apk
@@ -54,7 +55,7 @@ Phase plan: [`docs/implementation/`](docs/implementation/README.md)
 
 - `services/api` contains the TypeScript v2 API in `services/api/src/` (PostgreSQL/PostGIS). The legacy Node.js/Express + SQLite MVP has been deleted.
 - `apps/web` contains the Vite + React website (PR #17), live on Vercel, using the v2 API.
-- `apps/mobile` contains the Flutter app (PR #16): real screens on the v2 API, labelled placeholders for earnings/messages/notifications.
+- `apps/mobile` contains the Flutter app (PR #16): real screens on the v2 API; earnings/messages backends are merged (#77, #78) but their screens are not wired yet, and further wiring is open in PR #74.
 
 Phase status, evidence and the fixes backlog live in
 [`docs/implementation/README.md`](docs/implementation/README.md) and
@@ -62,7 +63,7 @@ Phase status, evidence and the fixes backlog live in
 
 ## v2 plan
 
-Phases 1-2 merged (#19, #22); Phase 3-5 slices merged through #55 (profiles v1). The full v2 target:
+Phases 1-2 merged (#19, #22); Phase 3-6 backend slices merged through #89 (messaging, earnings, filters, consent, report review, certificates, category normalisation). Frontend wiring PRs #72/#73/#74/#84/#90 and held #76/#93/#94 are open, not merged. The full v2 target:
 
 - **App:** Flutter (single codebase, Android first)
 - **Backend:** Node.js with Express
