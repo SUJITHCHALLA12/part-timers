@@ -20,31 +20,56 @@ Part-Timers is for it. Distance and location are first-class in every feature.
 Target: a scalable Google Play Store Android app (Flutter, Android first)
 plus a website, sharing one backend API.
 
-## 2. Current status (verified on `main`, 29 Dec 2026 — do not overstate)
+## 2. Current status (verified on `main`, 31 Dec 2026 — do not overstate)
 
 - `services/api` — v2 TypeScript/Express API only; the legacy JS/SQLite
   API is deleted (#54) and non-v1 `/api/*` returns 404. V2 has PostGIS
-  guest job search, WhatsApp OTP + rotating JWT sessions with atomic
-  race fixes (#47), passkeys/TOTP (#34), worker applications, employer
-  job posting/review, and offer/accept hiring with contact reveal only
-  after an accepted offer (#54). Migrations 0001-0007 (0007 = profiles v1, #55). Database runs as
-  primary/fallback PostgreSQL via `DATABASE_URL` /
-  `DATABASE_URL_FALLBACK`; public surfaces use that generic wording only.
-  Real WhatsApp OTP send still needs owner setup (token, payment,
-  test recipient); see `docs/implementation/backlog.md`.
+  guest job search with filters and cursor paging (#83), category-label
+  normalisation (#59, #89), WhatsApp OTP + rotating JWT sessions with
+  atomic race fixes (#47), passkeys/TOTP (#34), worker applications,
+  employer job posting/review/edit/repost (#58), offer/accept hiring
+  with contact reveal only after an accepted offer (#54),
+  completion/no-show outcomes and ratings (#57), saved jobs (#63),
+  in-app notifications (#64), account deletion (#62), profile photo
+  (#65), payment details with masked storage (#67, #68, #69),
+  hired-pair messaging (#77), worker earnings from completed jobs
+  (#78), consent versioning (#86), admin report review (#87) and
+  certificate badges (#88). API checks run in CI (#75).
+- Migrations on `main`: 0001-0012 and 0014-0017 (0014 messaging,
+  0015 consent, 0016 report review, 0017 certificates). Migrations
+  0013-0017 are applied and recorded on both databases
+  (primary + fallback); 0013 itself is not on `main` yet — it ships
+  with the held job-post v2 PR #76 (shift time, pay timing, contact
+  filter), which also needs client form fields before it merges.
+  Database runs as primary/fallback PostgreSQL via `DATABASE_URL` /
+  `DATABASE_URL_FALLBACK`; public surfaces use that generic wording
+  only. Real WhatsApp OTP send still needs owner setup (token,
+  payment, test recipient); see `docs/implementation/backlog.md`.
+- Open PRs at this status date — not merged, do not describe as
+  shipped: frontend wiring #72 (map/GPS picker), #73 (web saved
+  jobs/notifications/ratings/edit-repost/deletion), #74 (same for
+  mobile), #84 and #90 (location toggle; #90 states it supersedes
+  #84), held #76 above, #93 push device-token backend (migration
+  0018) and #94 category-label backfill (migration 0019). #93/#94
+  merge only after 0018/0019 are applied and recorded on both
+  databases and confirmed; 0018/0019 are reserved by those PRs, so
+  check open PRs before numbering a new migration.
 - `apps/web` — Vite + React website, live. Landing, worker/employer
-  dashboards (#48) and SEO (#51-#53) merged; messages, notifications,
-  earnings and payments are not available yet and say so in the UI.
+  dashboards (#48), SEO (#51-#53, #70, #71) and category slider (#85)
+  merged. Backend features above are not all wired into the web UI
+  yet; that wiring is open in #73 (and location in #72/#84/#90).
 - `apps/mobile` — Flutter app on the v2 API: guest feed, OTP, profile,
   apply/history/withdraw, post-a-job (#46), employer dashboard/my-jobs/
-  applicants (#49), accepted-offer contact (#54). Saved jobs are local
-  only; employer edit/repost is not available; messages, notifications
-  and earnings are labelled stubs. `API_V2_URL` must be supplied at
-  build/run time. Never describe the app as complete or local actions
-  as persisted.
-- Profiles v1 (#55, migration 0007) merged: progressive
-  worker/employer profiles, availability, report/block. Number new
-  migrations after 0007.
+  applicants (#49), accepted-offer contact (#54), profile photo (#65),
+  back navigation (#66), starting-screen/empty-state fixes (#81).
+  Saved jobs/notifications/ratings/edit-repost/deletion wiring is
+  open in #74, not merged; messages and earnings screens are not yet
+  wired to the merged #77/#78 backends. `API_V2_URL` must be supplied
+  at build/run time. Never describe the app as complete or local
+  actions as persisted.
+- Profiles v1 (#55, migration 0007) plus the profile/job data design
+  (#61) merged: progressive worker/employer profiles, availability,
+  report/block, coarse public location bands (#60).
 - API Jest tests include PostGIS integration cases that require a real
   database via `TEST_DATABASE_URL`; they skip without one.
   `infra/docker-compose.yml` provides local PostgreSQL/PostGIS.
