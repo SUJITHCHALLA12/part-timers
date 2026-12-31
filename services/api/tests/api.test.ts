@@ -13,7 +13,8 @@ const stubRepository: JobsRepository = {
         id: "00000000-0000-4000-8000-000000000101",
         title: "Evening shop helper", category: "retail", description: "Help at counter",
         pay_amount_paise: 40000, pay_period: "day", area: "Tadipatri",
-        starts_at: null, ends_at: null, status: "open",
+        starts_at: null, ends_at: null, shift_start_time: "17:00",
+        shift_end_time: "21:00", pay_timing: "daily" as const, status: "open",
         distance_m: query.lat === undefined ? null : 500,
         created_at: "2026-12-27T00:00:00.000Z",
         employer_name: "Local shop", applicant_count: 2, headcount: 1
@@ -220,7 +221,8 @@ describe("phase 1 api", () => {
         return {
           id: jobId, title: "Stock helper", category: "retail", description: "",
           pay_amount_paise: 40000, pay_period: "day", area: "Central",
-          starts_at: null, ends_at: null, headcount: 2, status: "closed",
+          starts_at: null, ends_at: null, shift_start_time: null,
+          shift_end_time: null, pay_timing: null, headcount: 2, status: "closed",
           created_at: "2026-12-27T00:00:00.000Z", applicant_count: 3
         };
       },
@@ -230,6 +232,8 @@ describe("phase 1 api", () => {
           id: "00000000-0000-4000-8000-000000000101", title: "Stock helper",
           category: "retail", description: "", pay_amount_paise: 40000,
           pay_period: "day", area: "Central", starts_at: null, ends_at: null,
+          shift_start_time: "09:00", shift_end_time: "13:00",
+          pay_timing: "weekly" as const,
           headcount: 2, status: "open", created_at: "2026-12-27T00:00:00.000Z",
           applicant_count: 3
         }];
@@ -264,7 +268,8 @@ describe("phase 1 api", () => {
         return {
           id: jobId, title: "Stock helper", category: "retail", description: "",
           pay_amount_paise: 40000, pay_period: "day", area: "Central",
-          starts_at: null, ends_at: null, headcount: 2, status: "closed",
+          starts_at: null, ends_at: null, shift_start_time: null,
+          shift_end_time: null, pay_timing: null, headcount: 2, status: "closed",
           created_at: "2026-12-27T00:00:00.000Z", applicant_count: 0
         };
       }

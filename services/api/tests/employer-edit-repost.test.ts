@@ -20,8 +20,11 @@ function fakePool(status: string, hiredCount = 0) {
         hired_count: hiredCount
       }] };
     }
-    if (text.includes("SELECT employer_id, status, category FROM jobs")) {
-      return { rows: [{ employer_id: EMPLOYER, status, category: "Shop helper" }] };
+    if (text.includes("SELECT employer_id, status, category, title, description FROM jobs")) {
+      return { rows: [{
+        employer_id: EMPLOYER, status, category: "Shop helper",
+        title: "Stock helper", description: ""
+      }] };
     }
     if (text.includes("INSERT INTO jobs")) return { rows: [{ id: NEW_JOB }] };
     if (text.includes("COUNT(a.id)")) {
@@ -71,7 +74,8 @@ describe("employer edit/repost", () => {
     const reposted = await new PgJobsRepository(closed.pool).repostJob(JOB, EMPLOYER);
     expect(reposted.id).toBe(NEW_JOB);
     const insert = closed.queries.find((q) => q.text.includes("INSERT INTO jobs"));
-    expect(insert?.text).toContain("NULL, NULL, headcount, 'open'");
+    expect(insert?.text).toContain("NULL, NULL, shift_start_time, shift_end_time,");
+    expect(insert?.text).toContain("pay_timing, headcount, 'open'");
     // A legacy label on the closed job is normalised in the clone.
     expect(insert?.params).toEqual([JOB, "shop_helper"]);
 

@@ -357,6 +357,9 @@ describeDb("postgres/postgis integration", () => {
           lng: 78.013,
           starts_at: "2026-12-28T12:00:00.000Z",
           ends_at: "2026-12-28T16:00:00.000Z",
+          shift_start_time: "17:00",
+          shift_end_time: "21:00",
+          pay_timing: "daily",
           headcount: 2
         });
 
@@ -368,6 +371,9 @@ describeDb("postgres/postgis integration", () => {
         pay_amount_paise: 25000,
         pay_period: "hour",
         area: "Central",
+        shift_start_time: "17:00",
+        shift_end_time: "21:00",
+        pay_timing: "daily",
         headcount: 2,
         status: "open"
       });

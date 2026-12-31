@@ -382,7 +382,8 @@ describe("guest payload allow-list", () => {
     expect(keys).toEqual([
       "applicant_count", "area", "category", "created_at", "description",
       "distance_m", "employer_name", "ends_at", "headcount", "id",
-      "pay_amount_paise", "pay_period", "starts_at", "status", "title"
+      "pay_amount_paise", "pay_period", "pay_timing", "shift_end_time",
+      "shift_start_time", "starts_at", "status", "title"
     ]);
     expect(JSON.stringify(page.jobs[0])).not.toContain(EMPLOYER_PHONE);
     expect(page.jobs[0].distance_m).toBe(1000);

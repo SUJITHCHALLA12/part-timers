@@ -13,11 +13,15 @@ class PostJobInput {
     required this.latText,
     required this.lngText,
     required this.headcount,
+    required this.shiftStartTime,
+    required this.shiftEndTime,
+    required this.payTiming,
     this.whenText = '',
   });
 
   final String title, category, description, payRupees, payPeriod, area;
   final String latText, lngText, whenText;
+  final String shiftStartTime, shiftEndTime, payTiming;
   final int headcount;
 
   /// First validation problem, or null when the input can be sent.
@@ -39,6 +43,16 @@ class PostJobInput {
     }
     if (lat == 0 && lng == 0) return 'Location cannot be unset (0, 0).';
     if (headcount < 1 || headcount > 100) return 'Workers needed must be 1 to 100.';
+    final time = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
+    if (!time.hasMatch(shiftStartTime) || !time.hasMatch(shiftEndTime)) {
+      return 'Add the shift start and end time.';
+    }
+    if (shiftStartTime == shiftEndTime) {
+      return 'Shift end must differ from shift start. An end earlier than the start means the shift ends the next day.';
+    }
+    if (!const ['end_of_shift', 'daily', 'weekly', 'monthly', 'on_completion'].contains(payTiming)) {
+      return 'Pick when the worker is paid.';
+    }
     return null;
   }
 
@@ -57,6 +71,9 @@ class PostJobInput {
       'lat': double.parse(latText.trim()),
       'lng': double.parse(lngText.trim()),
       'headcount': headcount,
+      'shift_start_time': shiftStartTime,
+      'shift_end_time': shiftEndTime,
+      'pay_timing': payTiming,
     };
   }
 }
