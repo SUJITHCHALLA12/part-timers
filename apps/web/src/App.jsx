@@ -37,6 +37,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [view, setView] = useState('home');
   const [intent, setIntent] = useState(null);
+  const [intentSeq, setIntentSeq] = useState(0);
   const loadSeq = useRef(0);
 
   const load = useCallback(async (overrides = {}) => {
@@ -64,7 +65,13 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (isSignedIn()) fetchMe().then(setUser).catch(() => setUser(null));
+    // Signed-in home is the dashboard feed (like Fiverr/Upwork); the
+    // marketing landing is for signed-out visitors. An explicit anchor
+    // (/#how, /#employers…) still opens the landing section asked for.
+    if (isSignedIn()) fetchMe().then((u) => {
+      setUser(u);
+      if (route.name === 'home' && !window.location.hash) setView('dashboard');
+    }).catch(() => setUser(null));
     if (route.name === 'home') setSeo(HOME_SEO);
     // Arriving via /#employers etc.: the target renders after mount, so
     // the browser's own anchor jump has already missed it.
@@ -76,6 +83,7 @@ export default function App() {
 
   const signIn = (next) => {
     setIntent(next ?? null);
+    setIntentSeq((s) => s + 1);
     if (user) setView('dashboard');
     else setOtp(true);
   };
@@ -102,6 +110,7 @@ export default function App() {
     );
   };
   const goEmployers = () => {
+    if (user) { setIntent('post'); setIntentSeq((s) => s + 1); setView('dashboard'); return; }
     if (route.name !== 'home') { window.location.href = '/#employers'; return; }
     setView('home');
     requestAnimationFrame(() => document.getElementById('employers')?.scrollIntoView({ behavior: 'smooth' }));
@@ -120,7 +129,7 @@ export default function App() {
       onSignOut={async () => { await signOut(); setUser(null); setView('home'); }} />
     <main id="main">
       {view === 'dashboard' && user ? (
-        <Dashboard user={user} setUser={setUser} initialTab={intent} />
+        <Dashboard key={`${intent ?? 'home'}-${intentSeq}`} user={user} setUser={setUser} initialTab={intent} />
       ) : route.name === 'area' ? (
         <AreaPage areaSlug={route.area} categorySlug={route.category} meta={meta}
           signIn={signIn} onEmployers={goEmployers} />

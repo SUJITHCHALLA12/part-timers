@@ -1,19 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   applyToJob, ensureBothRole, fetchApplicants, fetchApplicationContact, fetchJobs,
-  fetchMyApplications, fetchMyJobs, fetchSavedJobs, fetchUnreadCount, postJob,
-  respondToOffer, setApplicationStatus, withdrawApplication,
+  fetchMyApplications, fetchMyJobs, fetchSavedJobs, postJob, respondToOffer,
+  saveJob, setApplicationStatus, unsaveJob, withdrawApplication,
 } from '../api.js';
-import {
-  DeleteAccount, EditJobForm, JobLifecycleButtons, Notifications,
-  OutcomeRating, SaveButton,
-} from './Activity.jsx';
 import { fetchEmployerProfile, fetchWorkerProfile } from '../api.js';
 import {
   ApplyGateSheet, Avatar, MyProfile, PostGateSheet, PublicWorkerProfile,
 } from './Profiles.jsx';
 import PaymentDetails from './Payments.jsx';
 import LocationToggle from './LocationToggle.jsx';
+import { WorkKinds } from './LandingSections.jsx';
 
 export const payLabel = (paise, period) =>
   `₹${(paise / 100).toLocaleString('en-IN')} / ${period}`;
@@ -23,8 +20,7 @@ const whenLabel = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', {
 
 export const statusLabel = (status) => ({
   applied: 'Applied', shortlisted: 'Shortlisted', offered: 'Offer received',
-  hired: 'Hired', completed: 'Work completed', no_show: 'No-show',
-  rejected: 'Rejected', withdrawn: 'Withdrawn', declined: 'Offer declined',
+  hired: 'Hired', rejected: 'Rejected', withdrawn: 'Withdrawn', declined: 'Offer declined',
 }[status] ?? status);
 
 /**
@@ -57,12 +53,17 @@ function ContactButtons({ applicationId, label }) {
 
 function useLoad(loader, deps = []) {
   const [state, setState] = useState({ status: 'loading', data: null, error: '' });
+  const seq = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++seq.current;
     if (!navigator.onLine) return setState({ status: 'offline', data: null, error: '' });
     setState((s) => ({ ...s, status: 'loading', error: '' }));
     try {
-      setState({ status: 'ready', data: await loader(), error: '' });
+      const data = await loader();
+      if (mine !== seq.current) return; // a newer load already won
+      setState({ status: 'ready', data, error: '' });
     } catch (e) {
+      if (mine !== seq.current) return;
       setState({
         status: navigator.onLine ? 'error' : 'offline', data: null,
         error: e.message || 'Could not load. Please try again.',
@@ -84,15 +85,53 @@ function State({ state, empty, children }) {
   return children(state.data);
 }
 
-function WorkerDashboard({ user, setUser }) {
-  const jobs = useLoad(() => fetchJobs());
+function WorkerDashboard({ user, setUser, onNavigate }) {
+  const [kind, setKind] = useState('');
+  const [coords, setCoords] = useState(null);
+  const [locBusy, setLocBusy] = useState(false);
+  const [locMsg, setLocMsg] = useState('');
+  const jobs = useLoad(
+    () => fetchJobs({ q: kind || undefined, lat: coords?.lat, lng: coords?.lng }),
+    [kind, coords],
+  );
   const apps = useLoad(fetchMyApplications);
   const saved = useLoad(fetchSavedJobs);
-  const savedIds = new Set((saved.data ?? []).map((j) => j.id));
+  const profile = useLoad(fetchWorkerProfile);
+  const firstName = (profile.data?.display_name || '').trim().split(/\s+/)[0];
+  const toggleLocation = (on) => {
+    if (!on) { setCoords(null); setLocMsg(''); return; }
+    if (!navigator.geolocation) {
+      setLocMsg('Location is not available on this device — showing all areas.');
+      return;
+    }
+    setLocBusy(true); setLocMsg('');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: c }) => {
+        // Coarse only (~110 m): exact position never leaves the device.
+        setCoords({ lat: Number(c.latitude.toFixed(3)), lng: Number(c.longitude.toFixed(3)) });
+        setLocBusy(false);
+        setLocMsg('Showing jobs within 25 km of you.');
+      },
+      () => { setLocBusy(false); setLocMsg('Location permission denied — showing all areas.'); },
+      { timeout: 10000 },
+    );
+  };
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
   const appliedIds = new Set((apps.data ?? []).filter((a) => !['withdrawn', 'declined', 'rejected'].includes(a.status))
     .map((a) => a.job_id));
+  const savedIds = new Set((saved.data ?? []).map((j) => j.id));
+
+  async function toggleSave(job) {
+    const key = `save-${job.id}`;
+    setBusy(key); setNotice('');
+    try {
+      if (savedIds.has(job.id)) { await unsaveJob(job.id); setNotice('Removed from saved jobs.'); }
+      else { await saveJob(job.id); setNotice('Saved. Find it in the Saved tab.'); }
+      saved.reload();
+    } catch (e) { setNotice(e.message); }
+    finally { setBusy(''); }
+  }
   const [gateJob, setGateJob] = useState(null);
 
   async function apply(job) {
@@ -113,8 +152,26 @@ function WorkerDashboard({ user, setUser }) {
     finally { setBusy(''); }
   }
 
+  const activeApps = (apps.data ?? []).filter(
+    (a) => !['withdrawn', 'declined', 'rejected'].includes(a.status)).length;
   return (<>
-    <h2>Find work</h2>
+    <h2>{firstName ? `Namaste, ${firstName}` : 'Welcome back'}</h2>
+    <p>Your part-time work feed — jobs near you, your applications and saved jobs in one place.</p>
+    <div className="grid" aria-label="Shortcuts">
+      <button className="card" onClick={() => document.getElementById('my-applications')
+        ?.scrollIntoView({ behavior: 'smooth' })}>
+        <strong>{activeApps}</strong><br />My applications</button>
+      <button className="card" onClick={() => onNavigate('saved')}>
+        <strong>{saved.data?.length ?? 0}</strong><br />Saved jobs</button>
+      <button className="card" onClick={() => onNavigate('profile')}>
+        <strong>Profile</strong><br />{profile.data?.apply_ready ? 'Ready to apply' : 'Complete your profile'}</button>
+      <button className="card" onClick={() => onNavigate('employer')}>
+        <strong>Post a job</strong><br />Hire part-time help</button>
+    </div>
+    <WorkKinds selected={kind} onPick={(term) => setKind(term === kind ? '' : term)} />
+    <LocationToggle on={Boolean(coords)} busy={locBusy} onChange={toggleLocation}
+      label="Location" hint={locBusy ? 'Finding your location…' : locMsg} />
+    <h2 id="jobs">{coords ? 'Jobs near you' : 'Jobs for you'}</h2>
     {notice && <div className="card" role="status">{notice}</div>}
     <State state={jobs} empty="No open jobs right now. Check back soon.">
       {(list) => <div className="grid">{list.map((j) => (
@@ -127,8 +184,10 @@ function WorkerDashboard({ user, setUser }) {
             onClick={() => apply(j)}>
             {appliedIds.has(j.id) ? 'Applied' : busy === j.id ? 'Applying…' : 'Apply'}
           </button>{' '}
-          <SaveButton jobId={j.id} saved={savedIds.has(j.id)}
-            onToggle={() => saved.reload()} />
+          <button aria-pressed={savedIds.has(j.id)} disabled={busy === `save-${j.id}`}
+            onClick={() => toggleSave(j)}>
+            {busy === `save-${j.id}` ? 'Saving…' : savedIds.has(j.id) ? 'Saved' : 'Save'}
+          </button>
         </article>))}
       </div>}
     </State>
@@ -145,25 +204,7 @@ function WorkerDashboard({ user, setUser }) {
           }, 'Applied. The employer can now review your application.');
         }} />
     )}
-    <h2>Saved jobs</h2>
-    <State state={saved} empty="No saved jobs yet. Tap Save job on a listing to keep it here.">
-      {(list) => list.map((j) => (
-        <article className="card" key={j.id}>
-          <h3>{j.title}</h3>
-          <p>{payLabel(j.pay_amount_paise, j.pay_period)} · {j.area} · {j.category}
-            {j.employer_name ? ` · Posted by ${j.employer_name}` : ''}</p>
-          {j.status !== 'open'
-            ? <p>This job is {j.status} and is no longer taking applications.</p>
-            : (
-              <button className="cta" disabled={busy === j.id || appliedIds.has(j.id)}
-                onClick={() => apply(j)}>
-                {appliedIds.has(j.id) ? 'Applied' : busy === j.id ? 'Applying…' : 'Apply'}
-              </button>
-            )}{' '}
-          <SaveButton jobId={j.id} saved onToggle={() => saved.reload()} />
-        </article>))}
-    </State>
-    <h2>My applications</h2>
+    <h2 id="my-applications">My applications</h2>
     <State state={apps} empty="You have not applied to any job yet.">
       {(list) => list.map((a) => (
         <article className="card" key={a.id}>
@@ -183,12 +224,8 @@ function WorkerDashboard({ user, setUser }) {
               Decline
             </button>
           </>)}
-          {['hired', 'completed'].includes(a.status) && (
+          {a.status === 'hired' && (
             <ContactButtons applicationId={a.id} label="Show employer contact" />)}
-          {['hired', 'completed', 'no_show'].includes(a.status) && (
-            <OutcomeRating applicationId={a.id} status={a.status}
-              userId={user.id} isEmployer={false}
-              onChanged={() => apps.reload()} />)}
           {['applied', 'shortlisted'].includes(a.status) && (
             <button disabled={busy === a.id}
               onClick={() => act(a.id, () => withdrawApplication(a.id), 'Application withdrawn.')}>
@@ -296,7 +333,7 @@ function PostJobForm({ user, setUser, onPosted }) {
   </>);
 }
 
-function Applicants({ job, userId }) {
+function Applicants({ job }) {
   const apps = useLoad(() => fetchApplicants(job.id), [job.id]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -332,26 +369,48 @@ function Applicants({ job, userId }) {
               shared only after they accept.</span>
             <button disabled={busy === a.id} onClick={() => act(a.id, 'rejected')}>Withdraw offer</button>
           </>}
-          {['hired', 'completed'].includes(a.status) && (
+          {a.status === 'hired' && (
             <ContactButtons applicationId={a.id} label="Show worker contact" />)}
-          {['hired', 'completed', 'no_show'].includes(a.status) && (
-            <OutcomeRating applicationId={a.id} status={a.status}
-              userId={userId} isEmployer onChanged={() => apps.reload()} />)}
         </div>))}
     </State>
   </div>);
 }
 
+function SavedDashboard() {
+  const saved = useLoad(fetchSavedJobs);
+  const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
+  async function remove(jobId) {
+    setBusy(jobId); setNotice('');
+    try { await unsaveJob(jobId); saved.reload(); }
+    catch (e) { setNotice(e.message); }
+    finally { setBusy(''); }
+  }
+  return (<>
+    <h2>Saved jobs</h2>
+    {notice && <div className="card" role="alert">{notice}</div>}
+    <State state={saved} empty="No saved jobs yet. Save a job from the feed to find it here.">
+      {(list) => <div className="grid">{list.map((j) => (
+        <article className="card" key={j.id}>
+          <h3>{j.title}</h3>
+          <strong>{payLabel(j.pay_amount_paise, j.pay_period)}</strong>
+          <p>{j.area} · {j.category}</p>
+          {j.description && <p>{j.description}</p>}
+          <button disabled={busy === j.id} onClick={() => remove(j.id)}>
+            {busy === j.id ? 'Removing…' : 'Remove from saved'}</button>
+        </article>))}
+      </div>}
+    </State>
+  </>);
+}
+
 function EmployerDashboard({ user, setUser }) {
   const mine = useLoad(fetchMyJobs);
   const [openId, setOpenId] = useState(null);
-  const [editId, setEditId] = useState(null);
   const [posted, setPosted] = useState(false);
-  const [notice, setNotice] = useState('');
   return (<>
     <h2>Hire workers</h2>
     {posted && <div className="card" role="status">Job posted. It is now in the public feed.</div>}
-    {notice && <div className="card" role="status">{notice}</div>}
     <PostJobForm user={user} setUser={setUser}
       onPosted={() => { setPosted(true); mine.reload(); }} />
     <h2>My posted jobs</h2>
@@ -363,24 +422,8 @@ function EmployerDashboard({ user, setUser }) {
             {' '}· {j.status} · {j.applicant_count} applicant{j.applicant_count === 1 ? '' : 's'}</p>
           <button onClick={() => setOpenId(openId === j.id ? null : j.id)}>
             {openId === j.id ? 'Hide applicants' : 'Review applicants'}
-          </button>{' '}
-          {j.status === 'open' && (<>
-            <button onClick={() => setEditId(editId === j.id ? null : j.id)}>
-              {editId === j.id ? 'Hide edit form' : 'Edit job'}
-            </button>{' '}
-          </>)}
-          <JobLifecycleButtons job={j} onChanged={() => {
-            setNotice(j.status === 'open'
-              ? 'Job closed. You can repost it from your posted jobs.'
-              : 'Job reposted as a new open listing.');
-            mine.reload();
-          }} />
-          {editId === j.id && j.status === 'open' && (
-            <EditJobForm job={j} onCancel={() => setEditId(null)}
-              onDone={() => {
-                setEditId(null); setNotice('Job updated.'); mine.reload();
-              }} />)}
-          {openId === j.id && <Applicants job={j} userId={user.id} />}
+          </button>
+          {openId === j.id && <Applicants job={j} />}
         </article>))}
     </State>
   </>);
@@ -388,41 +431,31 @@ function EmployerDashboard({ user, setUser }) {
 
 export default function Dashboard({ user, setUser, initialTab }) {
   const [tab, setTab] = useState(initialTab === 'post' ? 'employer' : 'worker');
-  const [unread, setUnread] = useState(0);
-  useEffect(() => {
-    fetchUnreadCount().then(setUnread).catch(() => setUnread(0));
-  }, []);
   return (
     <section aria-label="Dashboard">
       <div className="chips" role="tablist" aria-label="Dashboard">
         <button role="tab" aria-selected={tab === 'worker'} aria-pressed={tab === 'worker'}
-          onClick={() => setTab('worker')}>Find work</button>
+          onClick={() => setTab('worker')}>Home</button>
+        <button role="tab" aria-selected={tab === 'saved'} aria-pressed={tab === 'saved'}
+          onClick={() => setTab('saved')}>Saved</button>
         <button role="tab" aria-selected={tab === 'employer'} aria-pressed={tab === 'employer'}
           onClick={() => setTab('employer')}>Hire workers</button>
-        <button role="tab" aria-selected={tab === 'notifications'}
-          aria-pressed={tab === 'notifications'}
-          onClick={() => setTab('notifications')}>
-          Notifications{unread > 0 ? ` (${unread} unread)` : ''}
-        </button>
         <button role="tab" aria-selected={tab === 'profile'} aria-pressed={tab === 'profile'}
           onClick={() => setTab('profile')}>My profile</button>
         <button role="tab" aria-selected={tab === 'payments'} aria-pressed={tab === 'payments'}
           onClick={() => setTab('payments')}>Payment details</button>
       </div>
       {tab === 'worker'
-        ? <WorkerDashboard user={user} setUser={setUser} />
-        : tab === 'employer'
+        ? <WorkerDashboard user={user} setUser={setUser} onNavigate={setTab} />
+        : tab === 'saved'
+          ? <SavedDashboard />
+          : tab === 'employer'
           ? <EmployerDashboard user={user} setUser={setUser} />
-          : tab === 'notifications'
-            ? <Notifications onUnreadChange={setUnread} />
-            : tab === 'payments'
-              ? <PaymentDetails />
-              : (<>
-                  <MyProfile onOpenPayments={() => setTab('payments')} />
-                  <DeleteAccount onDeleted={() => setUser(null)} />
-                </>)}
+          : tab === 'payments'
+            ? <PaymentDetails />
+            : <MyProfile onOpenPayments={() => setTab('payments')} />}
       <div className="card">
-        <p>Messages and earnings are not available yet. Payments are coming soon — you can save payment details now. Notifications here are in-app only; no push notifications yet.</p>
+        <p>Messages and earnings are not available yet. Payments are coming soon — you can save payment details now.</p>
       </div>
     </section>
   );
