@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
 import { slugify } from '../seo.js';
+import { fetchSavedJobs, isSignedIn } from '../api.js';
+import { SaveButton } from './Activity.jsx';
+import LocationToggle from './LocationToggle.jsx';
 
 export const Header = ({ signIn, user, onDashboard, onSignOut, onEmployers }) => (
-  <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav><a href="#jobs">Jobs</a><a href="#how">How it works</a><a href="#safety">Safety</a>
+  <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav>{user
+    ? <><button onClick={onDashboard}>Home</button><a href="/#how">How it works</a><a href="/safety">Safety</a></>
+    : <><a href="/#jobs">Jobs</a><a href="/#how">How it works</a><a href="/#safety">Safety</a></>}
     <button onClick={onEmployers}>Post a job</button>
     {user ? <><button className="cta" onClick={onDashboard}>Dashboard</button>
       <button onClick={onSignOut}>Sign out</button></>
       : <button className="cta" onClick={() => signIn()}>Sign in</button>}</nav></header>);
 
-export function Hero({ query, setQuery, area, setArea, areas, onSearch, onLocate, locating, locateMsg }) {
+export function Hero({ query, setQuery, area, setArea, areas, onSearch, locationOn, onLocationToggle, locating, locateMsg }) {
   return (
     <section className="hero">
       <h1>Find part-time work near you</h1>
@@ -21,10 +26,8 @@ export function Hero({ query, setQuery, area, setArea, areas, onSearch, onLocate
         <button className="cta" type="submit">Search jobs</button>
       </form>
       <div className="hero-actions">
-        <button type="button" onClick={onLocate} disabled={locating}>
-          {locating ? 'Finding your location…' : 'Use my location'}
-        </button>
-        {locateMsg && <span role="status">{locateMsg}</span>}
+        <LocationToggle on={locationOn} busy={locating} onChange={onLocationToggle}
+          hint={locating ? 'Finding your location…' : locateMsg} />
       </div>
       {areas.length > 0 && (
         <div className="chips center" aria-label="Areas with open jobs">
@@ -70,7 +73,7 @@ const fmtDate = (iso) => (iso
 const fmtDistance = (m) => (m == null ? null
   : m < 1000 ? `~${m} m away` : `~${(m / 1000).toFixed(1)} km away`);
 
-export const JobCard = ({ job, onApply }) => (
+export const JobCard = ({ job, onApply, saved, onToggleSaved, onSignIn }) => (
   <article className="card job">
     <div className="job-head"><h3>{job.title}</h3>
       <strong>₹{(job.pay_amount_paise / 100).toLocaleString('en-IN')} / {job.pay_period}</strong></div>
@@ -82,12 +85,21 @@ export const JobCard = ({ job, onApply }) => (
       job.applicant_count > 0 && `${job.applicant_count} applied`,
     ].filter(Boolean).join(' · ')}</p>
     {job.description && <p>{job.description}</p>}
-    <div className="job-actions"><button className="cta" onClick={onApply}>Apply</button>
+    <div className="job-actions"><button className="cta" onClick={onApply}>Apply</button>{' '}
+      <SaveButton jobId={job.id} saved={saved} onToggle={onToggleSaved}
+        onSignIn={onSignIn ?? onApply} />{' '}
       <a href={`/job/${job.id}`}>Share job</a></div>
   </article>
 );
 
 export function JobList({ status, jobs, slow, retry, signIn, clear, filtered, onEmployers }) {
+  const [savedIds, setSavedIds] = useState(() => new Set());
+  useEffect(() => {
+    if (!isSignedIn()) return;
+    fetchSavedJobs()
+      .then((list) => setSavedIds(new Set(list.map((j) => j.id))))
+      .catch(() => setSavedIds(new Set()));
+  }, []);
   if (status === 'loading') return <>{slow && <p role="status">The server is slow to respond. Still loading…</p>}<div className="grid">{[1, 2, 3].map((i) => <div key={i} className="card skeleton" />)}</div></>;
   if (status !== 'ready') return <div className="card"><p>{status === 'offline' ? 'You are offline.' : 'Jobs could not be loaded.'}</p><button onClick={retry}>Retry</button></div>;
   if (!jobs.length && filtered) return (
@@ -101,7 +113,14 @@ export function JobList({ status, jobs, slow, retry, signIn, clear, filtered, on
         be the first listing workers here will see.</p>
       <button className="cta" onClick={onEmployers}>Post a job — it is free</button></div>
   );
-  return <div className="grid">{jobs.map((j) => <JobCard key={j.id} job={j} onApply={() => signIn('apply')} />)}</div>;
+  return <div className="grid">{jobs.map((j) => (
+    <JobCard key={j.id} job={j} onApply={() => signIn('apply')}
+      saved={savedIds.has(j.id)} onSignIn={() => signIn('apply')}
+      onToggleSaved={(nowSaved) => setSavedIds((prev) => {
+        const next = new Set(prev);
+        if (nowSaved) next.add(j.id); else next.delete(j.id);
+        return next;
+      })} />))}</div>;
 }
 
 export const HowItWorks = () => (
