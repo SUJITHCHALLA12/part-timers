@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../applications/contact.dart';
 import '../auth/session.dart';
 import '../profiles/screens.dart' show PhotoAvatar, employerPostReady;
@@ -255,7 +257,8 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
   String category = 'Shop helper', period = 'hour';
   int headcount = 1;
   String? error;
-  bool preview = false, posting = false;
+  bool preview = false, posting = false, locating = false;
+  String? locMsg;
 
   @override
   void dispose() {
@@ -271,6 +274,43 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
         latText: lat.text, lngText: lng.text, headcount: headcount,
         whenText: when.text,
       );
+
+  /// Consent-first: location is read only on this explicit tap, rounded
+  /// coarse before storing; manual entry below always stays available.
+  Future<void> _useMyLocation() async {
+    setState(() { locating = true; locMsg = null; });
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw StateError('Location is off on this phone — turn it on or enter coordinates manually below.');
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw StateError('Location permission denied — enter coordinates manually below.');
+      }
+      final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.medium,
+              timeLimit: Duration(seconds: 10)));
+      if (!mounted) return;
+      setState(() {
+        lat.text = coarseCoord(pos.latitude).toString();
+        lng.text = coarseCoord(pos.longitude).toString();
+        locMsg = 'Location set (approximate). Workers see area and approximate distance, not the exact pin.';
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => locMsg = e is StateError
+            ? e.message
+            : 'Could not get location (offline or unavailable) — enter coordinates manually below.');
+      }
+    } finally {
+      if (mounted) setState(() => locating = false);
+    }
+  }
 
   Future<void> _post() async {
     final problem = _input.problem;
@@ -353,13 +393,30 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
         const SizedBox(height: 12),
         TextField(controller: area, decoration: const InputDecoration(labelText: 'Area (workers see area only, not exact address)')),
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: TextField(controller: lat, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), decoration: const InputDecoration(labelText: 'Latitude', hintText: '14.6819'))),
-          const SizedBox(width: 12),
-          Expanded(child: TextField(controller: lng, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), decoration: const InputDecoration(labelText: 'Longitude', hintText: '77.6006'))),
-        ]),
+        OutlinedButton.icon(
+          onPressed: locating ? null : _useMyLocation,
+          icon: const Icon(Icons.my_location),
+          label: Text(locating ? 'Locating…' : 'Use my location for this job'),
+        ),
         const SizedBox(height: 4),
-        const Text('Job location for nearby matching. Long-press the spot in Google Maps to copy coordinates. Workers see approximate distance, not the exact pin.'),
+        const Text('Only when you tap. Saved approximately; workers see area and approximate distance, not the exact pin.'),
+        if (locMsg != null) ...[
+          const SizedBox(height: 4),
+          Text(locMsg!),
+        ],
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: TextField(controller: lat, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), decoration: const InputDecoration(labelText: 'Latitude (manual fallback)', hintText: '14.682'))),
+          const SizedBox(width: 12),
+          Expanded(child: TextField(controller: lng, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), decoration: const InputDecoration(labelText: 'Longitude (manual fallback)', hintText: '77.601'))),
+        ]),
+        if (double.tryParse(lat.text) != null && double.tryParse(lng.text) != null)
+          TextButton(
+            onPressed: () => launchUrl(
+                Uri.parse('https://www.openstreetmap.org/?mlat=${lat.text}&mlon=${lng.text}#map=15/${lat.text}/${lng.text}'),
+                mode: LaunchMode.externalApplication),
+            child: const Text('Check pin on map'),
+          ),
         const SizedBox(height: 12),
         Row(children: [
           const Text('Workers needed'),

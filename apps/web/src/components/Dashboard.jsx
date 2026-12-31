@@ -9,6 +9,7 @@ import {
   ApplyGateSheet, Avatar, MyProfile, PostGateSheet, PublicWorkerProfile,
 } from './Profiles.jsx';
 import PaymentDetails from './Payments.jsx';
+import { coarse, validCoords } from '../location.js';
 
 export const payLabel = (paise, period) =>
   `₹${(paise / 100).toLocaleString('en-IN')} / ${period}`;
@@ -178,6 +179,22 @@ function PostJobForm({ user, setUser, onPosted }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [gate, setGate] = useState(false);
+  const [locMsg, setLocMsg] = useState('');
+  const [locating, setLocating] = useState(false);
+  // Consent-first: location is read only on this explicit tap, rounded to
+  // ~110m before it is stored, and manual entry below always stays available.
+  function useMyLocation() {
+    if (!navigator.geolocation) return setLocMsg('Location is not available on this device — enter coordinates manually below.');
+    setLocating(true); setLocMsg('');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setForm((f) => ({ ...f, lat: String(coarse(coords.latitude)), lng: String(coarse(coords.longitude)) }));
+        setLocMsg('Location set (approximate). Workers see area and approximate distance, not the exact pin.');
+        setLocating(false);
+      },
+      () => { setLocMsg('Could not get location (denied or offline) — enter coordinates manually below.'); setLocating(false); },
+      { timeout: 10000, maximumAge: 60000 });
+  }
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   async function submit(e) {
@@ -187,9 +204,8 @@ function PostJobForm({ user, setUser, onPosted }) {
     if (form.title.trim().length < 3) return setError('Give the job a title (at least 3 characters).');
     if (!form.area.trim()) return setError('Enter the area where the work is.');
     if (!(pay > 0)) return setError('Enter the pay amount in rupees.');
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)
-      || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-      return setError('Enter valid job coordinates. In Google Maps, long-press the place to copy latitude and longitude. Workers only see approximate distance.');
+    if (!validCoords(lat, lng)) {
+      return setError('Set the job location with "Use my location" or enter coordinates manually. Workers only see approximate distance.');
     }
     try {
       const profile = await fetchEmployerProfile();
@@ -205,7 +221,7 @@ function PostJobForm({ user, setUser, onPosted }) {
       await postJob({
         title: form.title.trim(), category: form.category,
         description: form.description.trim(), pay_amount_paise: pay,
-        pay_period: form.pay_period, area: form.area.trim(), lat, lng,
+        pay_period: form.pay_period, area: form.area.trim(), lat: coarse(lat), lng: coarse(lng),
         headcount: Math.max(1, Math.min(100, Number(form.headcount) || 1)),
       });
       setForm({ ...form, title: '', description: '', pay: '' });
@@ -227,8 +243,17 @@ function PostJobForm({ user, setUser, onPosted }) {
       <label>Per<select value={form.pay_period} onChange={set('pay_period')}>
         {['hour', 'day', 'shift', 'month'].map((p) => <option key={p}>{p}</option>)}</select></label>
       <label>Area<input value={form.area} onChange={set('area')} placeholder="Tadipatri" /></label>
-      <label>Latitude<input inputMode="decimal" value={form.lat} onChange={set('lat')} placeholder="14.91" /></label>
-      <label>Longitude<input inputMode="decimal" value={form.lng} onChange={set('lng')} placeholder="78.01" /></label>
+      <div>
+        <button type="button" disabled={locating} onClick={useMyLocation}>
+          {locating ? 'Locating…' : 'Use my location for this job'}</button>
+        <p>Only when you tap. Saved approximately; workers see area and approximate distance, not the exact pin.</p>
+        {locMsg && <p role="status">{locMsg}</p>}
+        {validCoords(Number(form.lat), Number(form.lng)) && (
+          <p><a href={`https://www.openstreetmap.org/?mlat=${form.lat}&mlon=${form.lng}#map=15/${form.lat}/${form.lng}`}
+            target="_blank" rel="noreferrer">Check pin on map</a></p>)}
+      </div>
+      <label>Latitude (manual fallback)<input inputMode="decimal" value={form.lat} onChange={set('lat')} placeholder="14.91" /></label>
+      <label>Longitude (manual fallback)<input inputMode="decimal" value={form.lng} onChange={set('lng')} placeholder="78.01" /></label>
       <label>Workers needed<input type="number" min="1" max="100" value={form.headcount} onChange={set('headcount')} /></label>
       <button className="cta" disabled={busy}>{busy ? 'Posting…' : 'Post job'}</button>
     </form>

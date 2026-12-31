@@ -1,3 +1,7 @@
+/// Round a coordinate to 3 decimals (~110m) so stored job locations stay
+/// coarse; workers only ever see area + approximate distance.
+double coarseCoord(double v) => (v * 1000).round() / 1000;
+
 export '../applications/contact.dart' show HiredContact, parseHiredContact;
 
 /// Payload building and validation for posting a job to
@@ -31,8 +35,8 @@ class PostJobInput {
     final lat = double.tryParse(latText.trim());
     final lng = double.tryParse(lngText.trim());
     if (lat == null || lng == null) {
-      return 'Add the job location coordinates. Long-press the spot in '
-          'Google Maps to copy them, e.g. 14.6819, 77.6006.';
+      return 'Set the job location with "Use my location" or enter '
+          'coordinates manually, e.g. 14.682, 77.601.';
     }
     if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
       return 'Those coordinates look wrong. Latitude is -90 to 90, longitude -180 to 180.';
@@ -54,8 +58,8 @@ class PostJobInput {
       'pay_amount_paise': (pay * 100).round(),
       'pay_period': payPeriod,
       'area': area.trim(),
-      'lat': double.parse(latText.trim()),
-      'lng': double.parse(lngText.trim()),
+      'lat': coarseCoord(double.parse(latText.trim())),
+      'lng': coarseCoord(double.parse(lngText.trim())),
       'headcount': headcount,
     };
   }
