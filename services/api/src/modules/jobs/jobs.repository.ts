@@ -35,7 +35,11 @@ export interface GuestJobsQuery {
   lng?: number;
   radiusM: number;
   category?: string;
+  area?: string;
   q?: string;
+  payPeriod?: "hour" | "day" | "shift" | "month";
+  minPayPaise?: number;
+  maxPayPaise?: number;
   limit: number;
   cursor?: string;
 }
@@ -99,10 +103,19 @@ export function encodeCursor(cursor: Cursor): string {
   return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
 }
 
+/** Escape LIKE/ILIKE wildcards so filter text matches literally. */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export function decodeCursor(raw: string): Cursor {
   try {
     const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Cursor;
-    if (typeof parsed.id !== "string" || typeof parsed.c !== "string") throw new Error("bad cursor");
+    if (typeof parsed.id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parsed.id) ||
+        typeof parsed.c !== "string" || !Number.isFinite(Date.parse(parsed.c))) {
+      throw new Error("bad cursor");
+    }
     // Cursors only ever carry the rounded, snapped distance. Anything
     // more precise (including cursors minted before snapping) is
     // rejected so exact distances cannot ride along in pagination.
@@ -381,11 +394,27 @@ export class PgJobsRepository implements JobsRepository, EmployerJobsRepository 
       where.push(`ST_DWithin(${jobPoint}, ${searchPoint}, $${params.length})`);
     }
     if (query.category) { params.push(normalizeCategory(query.category)); where.push(`j.category = $${params.length}`); }
-    if (query.q) { params.push(`%${query.q}%`); where.push(`(j.title ILIKE $${params.length} OR j.description ILIKE $${params.length} OR j.area ILIKE $${params.length} OR j.category ILIKE $${params.length})`); }
+    if (query.area) { params.push(`%${escapeLike(query.area)}%`); where.push(`j.area ILIKE $${params.length} ESCAPE '\\'`); }
+    if (query.q) { params.push(`%${escapeLike(query.q)}%`); where.push(`(j.title ILIKE $${params.length} ESCAPE '\\' OR j.description ILIKE $${params.length} ESCAPE '\\' OR j.area ILIKE $${params.length} ESCAPE '\\' OR j.category ILIKE $${params.length} ESCAPE '\\')`); }
+    if (query.payPeriod) { params.push(query.payPeriod); where.push(`j.pay_period = $${params.length}`); }
+    if (query.minPayPaise !== undefined && query.maxPayPaise !== undefined &&
+        query.minPayPaise > query.maxPayPaise) {
+      throw new ApiError(400, "VALIDATION_ERROR", "min_pay_paise must not exceed max_pay_paise");
+    }
+    if (query.minPayPaise !== undefined) { params.push(query.minPayPaise); where.push(`j.pay_amount_paise >= $${params.length}`); }
+    if (query.maxPayPaise !== undefined) { params.push(query.maxPayPaise); where.push(`j.pay_amount_paise <= $${params.length}`); }
 
     let cursorWhere = "";
     if (query.cursor) {
       const cursor = decodeCursor(query.cursor);
+      // A cursor is only valid for the ordering that minted it:
+      // distance order with lat/lng, newest-first without. Reusing
+      // one across modes would silently skip or repeat jobs, so the
+      // client must restart paging when the search mode changes.
+      if (hasLocation !== (cursor.d !== null)) {
+        throw new ApiError(400, "VALIDATION_ERROR",
+          "Cursor does not match this search; restart paging without a cursor");
+      }
       if (hasLocation && cursor.d !== null) {
         params.push(cursor.d, cursor.id);
         cursorWhere = `WHERE (distance_m, id) > ($${params.length - 1}, $${params.length}::uuid)`;
