@@ -9,6 +9,7 @@ import {
   ApplyGateSheet, Avatar, MyProfile, PostGateSheet, PublicWorkerProfile,
 } from './Profiles.jsx';
 import PaymentDetails from './Payments.jsx';
+import LocationToggle from './LocationToggle.jsx';
 
 export const payLabel = (paise, period) =>
   `₹${(paise / 100).toLocaleString('en-IN')} / ${period}`;
@@ -179,6 +180,24 @@ function PostJobForm({ user, setUser, onPosted }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [gate, setGate] = useState(false);
+  const [locOn, setLocOn] = useState(false);
+  const [locBusy, setLocBusy] = useState(false);
+  const [locMsg, setLocMsg] = useState('');
+  const toggleLocation = (on) => {
+    if (!on) { setLocOn(false); setLocMsg(''); setForm({ ...form, lat: '', lng: '' }); return; }
+    if (!navigator.geolocation) { setLocMsg('Location is not available on this device — type coordinates instead.'); return; }
+    setLocBusy(true); setLocMsg('');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: c }) => {
+        // Coarse only (~110 m): exact position never leaves the device.
+        setForm((f) => ({ ...f, lat: c.latitude.toFixed(3), lng: c.longitude.toFixed(3) }));
+        setLocOn(true); setLocBusy(false);
+        setLocMsg('Job location set from this device (approximate). Workers see area + distance only.');
+      },
+      () => { setLocBusy(false); setLocMsg('Location permission denied — type coordinates instead.'); },
+      { timeout: 10000 },
+    );
+  };
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   async function submit(e) {
@@ -240,6 +259,8 @@ function PostJobForm({ user, setUser, onPosted }) {
         <option value="monthly">Monthly</option>
         <option value="on_completion">On completion</option></select></label>
       <label>Area<input value={form.area} onChange={set('area')} placeholder="Tadipatri" /></label>
+      <LocationToggle on={locOn} busy={locBusy} onChange={toggleLocation}
+        label="Use this device's location for the job" hint={locMsg} />
       <label>Latitude<input inputMode="decimal" value={form.lat} onChange={set('lat')} placeholder="14.91" /></label>
       <label>Longitude<input inputMode="decimal" value={form.lng} onChange={set('lng')} placeholder="78.01" /></label>
       <label>Workers needed<input type="number" min="1" max="100" value={form.headcount} onChange={set('headcount')} /></label>
