@@ -101,6 +101,7 @@ export function ownWorkerProfile(p: WorkerProfileRecord) {
     has_two_wheeler: p.has_two_wheeler, has_smartphone: p.has_smartphone,
     has_driving_licence: p.has_driving_licence, availability: p.availability,
     photo_url: photoUrl("worker", p.user_id, p.photo_updated_at),
+    certificates: p.certificates ?? [],
     apply_ready: workerApplyReady(p)
   };
 }
@@ -132,6 +133,9 @@ export function publicWorkerProfile(p: WorkerProfileRecord) {
     },
     rating_avg: p.rating_avg ?? null,
     rating_count: p.rating_count ?? 0,
+    // Self-reported badges; each carries verified/verification_label
+    // so clients label unverified ones instead of implying a check.
+    certificates: p.certificates ?? [],
     photo_url: photoUrl("worker", p.user_id, p.photo_updated_at)
   };
 }
