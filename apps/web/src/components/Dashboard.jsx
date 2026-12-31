@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   applyToJob, ensureBothRole, fetchApplicants, fetchApplicationContact, fetchJobs,
   fetchMyApplications, fetchMyJobs, fetchSavedJobs, postJob, respondToOffer,
-  setApplicationStatus, unsaveJob, withdrawApplication,
+  saveJob, setApplicationStatus, unsaveJob, withdrawApplication,
 } from '../api.js';
 import { fetchEmployerProfile, fetchWorkerProfile } from '../api.js';
 import {
@@ -53,12 +53,17 @@ function ContactButtons({ applicationId, label }) {
 
 function useLoad(loader, deps = []) {
   const [state, setState] = useState({ status: 'loading', data: null, error: '' });
+  const seq = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++seq.current;
     if (!navigator.onLine) return setState({ status: 'offline', data: null, error: '' });
     setState((s) => ({ ...s, status: 'loading', error: '' }));
     try {
-      setState({ status: 'ready', data: await loader(), error: '' });
+      const data = await loader();
+      if (mine !== seq.current) return; // a newer load already won
+      setState({ status: 'ready', data, error: '' });
     } catch (e) {
+      if (mine !== seq.current) return;
       setState({
         status: navigator.onLine ? 'error' : 'offline', data: null,
         error: e.message || 'Could not load. Please try again.',
@@ -115,6 +120,18 @@ function WorkerDashboard({ user, setUser, onNavigate }) {
   const [notice, setNotice] = useState('');
   const appliedIds = new Set((apps.data ?? []).filter((a) => !['withdrawn', 'declined', 'rejected'].includes(a.status))
     .map((a) => a.job_id));
+  const savedIds = new Set((saved.data ?? []).map((j) => j.id));
+
+  async function toggleSave(job) {
+    const key = `save-${job.id}`;
+    setBusy(key); setNotice('');
+    try {
+      if (savedIds.has(job.id)) { await unsaveJob(job.id); setNotice('Removed from saved jobs.'); }
+      else { await saveJob(job.id); setNotice('Saved. Find it in the Saved tab.'); }
+      saved.reload();
+    } catch (e) { setNotice(e.message); }
+    finally { setBusy(''); }
+  }
   const [gateJob, setGateJob] = useState(null);
 
   async function apply(job) {
@@ -166,6 +183,10 @@ function WorkerDashboard({ user, setUser, onNavigate }) {
           <button className="cta" disabled={busy === j.id || appliedIds.has(j.id)}
             onClick={() => apply(j)}>
             {appliedIds.has(j.id) ? 'Applied' : busy === j.id ? 'Applying…' : 'Apply'}
+          </button>{' '}
+          <button aria-pressed={savedIds.has(j.id)} disabled={busy === `save-${j.id}`}
+            onClick={() => toggleSave(j)}>
+            {busy === `save-${j.id}` ? 'Saving…' : savedIds.has(j.id) ? 'Saved' : 'Save'}
           </button>
         </article>))}
       </div>}

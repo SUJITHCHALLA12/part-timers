@@ -37,6 +37,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [view, setView] = useState('home');
   const [intent, setIntent] = useState(null);
+  const [intentSeq, setIntentSeq] = useState(0);
   const loadSeq = useRef(0);
 
   const load = useCallback(async (overrides = {}) => {
@@ -82,6 +83,7 @@ export default function App() {
 
   const signIn = (next) => {
     setIntent(next ?? null);
+    setIntentSeq((s) => s + 1);
     if (user) setView('dashboard');
     else setOtp(true);
   };
@@ -108,7 +110,7 @@ export default function App() {
     );
   };
   const goEmployers = () => {
-    if (user) { setIntent('post'); setView('dashboard'); return; }
+    if (user) { setIntent('post'); setIntentSeq((s) => s + 1); setView('dashboard'); return; }
     if (route.name !== 'home') { window.location.href = '/#employers'; return; }
     setView('home');
     requestAnimationFrame(() => document.getElementById('employers')?.scrollIntoView({ behavior: 'smooth' }));
@@ -127,7 +129,7 @@ export default function App() {
       onSignOut={async () => { await signOut(); setUser(null); setView('home'); }} />
     <main id="main">
       {view === 'dashboard' && user ? (
-        <Dashboard key={intent ?? 'home'} user={user} setUser={setUser} initialTab={intent} />
+        <Dashboard key={`${intent ?? 'home'}-${intentSeq}`} user={user} setUser={setUser} initialTab={intent} />
       ) : route.name === 'area' ? (
         <AreaPage areaSlug={route.area} categorySlug={route.category} meta={meta}
           signIn={signIn} onEmployers={goEmployers} />
