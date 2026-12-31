@@ -307,6 +307,94 @@ describe("messaging", () => {
       .set("Authorization", `Bearer ${token(WORKER)}`).expect(400);
   });
 
+
+  it("postgres open and send lock the application row", async () => {
+    const conversationId = "00000000-0000-4000-8000-000000002401";
+    const queries: Array<{ text: string; params?: unknown[] }> = [];
+    const run = async (text: string, params?: unknown[]) => {
+      queries.push({ text, params });
+      if (text.includes("FROM blocks")) return { rows: [] };
+      if (text.includes("FROM applications a")) {
+        return { rows: [{
+          job_id: JOB, worker_id: WORKER, status: "hired",
+          employer_id: EMPLOYER, job_title: "Shop helper",
+          worker_deleted_at: null, employer_deleted_at: null
+        }] };
+      }
+      if (text.includes("INSERT INTO conversations")) {
+        return { rows: [{ id: conversationId }] };
+      }
+      if (text.includes("FROM conversations c")) {
+        // Both the post-open listing and the send party row.
+        return { rows: [{
+          id: conversationId, application_id: APPLICATION, job_id: JOB,
+          worker_id: WORKER, employer_id: EMPLOYER,
+          created_at: new Date(), last_message_at: null,
+          job_title: "Shop helper", application_status: "hired",
+          other_name: null, last_body: null, unread_count: 0,
+          worker_deleted_at: null, employer_deleted_at: null
+        }] };
+      }
+      if (text.includes("INSERT INTO messages")) {
+        return { rows: [{
+          id: "00000000-0000-4000-8000-000000002402",
+          conversation_id: conversationId, sender_id: WORKER,
+          body: "hello", read_at: null,
+          created_at: new Date("2026-12-31T10:00:00.000Z")
+        }] };
+      }
+      return { rows: [{ id: WORKER }], rowCount: 1 };
+    };
+    const pool = {
+      query: run,
+      connect: async () => ({ query: run, release: () => undefined })
+    } as unknown as DbPool;
+    const repository = new PgMessagingRepository(pool);
+
+    await repository.openConversation(WORKER, APPLICATION);
+    const openSelect = queries.find(
+      (q) => q.text.includes("FROM applications a"));
+    // Serialises eligibility with outcome recording on the same row.
+    expect(openSelect?.text).toContain("FOR UPDATE OF a");
+
+    queries.length = 0;
+    await repository.sendMessage(WORKER, conversationId, "hello");
+    const partySelect = queries.find(
+      (q) => q.text.includes("FROM conversations c"));
+    expect(partySelect?.text).toContain("FOR UPDATE OF a");
+    // last_message_at only ever moves forward, to the inserted
+    // message's own time, never a bare now() that can go backwards
+    // when concurrent sends commit out of start order.
+    const update = queries.find(
+      (q) => q.text.includes("UPDATE conversations"));
+    expect(update?.text).toContain(
+      "GREATEST(last_message_at, $2::timestamptz)");
+    expect(update?.text).not.toContain("now()");
+    expect(update?.params?.[0]).toBe(conversationId);
+    expect((update?.params?.[1] as Date).toISOString())
+      .toBe("2026-12-31T10:00:00.000Z");
+  });
+
+  it("last_message_at never moves backwards in memory twin", async () => {
+    const { app, repository, token } = setup();
+    const conversationId = await open(app, token(WORKER));
+    const futureUs =
+      (BigInt(Date.now()) + 60_000n) * 1000n;
+    repository.seedMessage({
+      conversation_id: conversationId, sender_id: EMPLOYER,
+      body: "later", created_us: futureUs.toString()
+    });
+    await request(app)
+      .post(`/api/v1/conversations/${conversationId}/messages`)
+      .set("Authorization", `Bearer ${token(WORKER)}`)
+      .send({ body: "earlier" }).expect(201);
+    const list = await request(app).get("/api/v1/conversations")
+      .set("Authorization", `Bearer ${token(WORKER)}`).expect(200);
+    expect(list.body.data[0].last_message.body).toBe("later");
+    expect(list.body.data[0].last_message_at)
+      .toBe(new Date(Number(futureUs / 1000n)).toISOString());
+  });
+
   it("contact filter unit checks", () => {
     expect(containsContactInfo("pay 500 at 6pm")).toBe(false);
     expect(containsContactInfo("order 123456")).toBe(false);

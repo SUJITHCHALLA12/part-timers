@@ -237,9 +237,16 @@ export class PgMessagingRepository implements MessagingRepository {
     if (blocked.rows[0]) throw blockedError();
   }
 
-  /** Party-scoped conversation row; non-parties see a plain 404. */
+  /**
+   * Party-scoped conversation row; non-parties see a plain 404.
+   * With lock, the application row is held FOR UPDATE for the rest of
+   * the caller's transaction, serialising the eligibility check with
+   * outcome recording (which locks the same row): a no-show either
+   * commits first and is seen here, or waits until this send commits.
+   */
   private async partyRow(
-    query: DbPool["query"], userId: string, conversationId: string
+    query: DbPool["query"], userId: string, conversationId: string,
+    lock = false
   ): Promise<Row> {
     const result = await query(
       `SELECT c.id, c.application_id, c.job_id, c.worker_id, c.employer_id,
@@ -251,7 +258,8 @@ export class PgMessagingRepository implements MessagingRepository {
        JOIN jobs j ON j.id = c.job_id
        JOIN users worker ON worker.id = c.worker_id
        JOIN users employer ON employer.id = c.employer_id
-       WHERE c.id = $1 AND (c.worker_id = $2 OR c.employer_id = $2)`,
+       WHERE c.id = $1 AND (c.worker_id = $2 OR c.employer_id = $2)
+       ${lock ? "FOR UPDATE OF a" : ""}`,
       [conversationId, userId]);
     if (!result.rows[0]) throw notFound();
     return result.rows[0] as Row;
@@ -275,6 +283,8 @@ export class PgMessagingRepository implements MessagingRepository {
     try {
       await client.query("BEGIN");
       await this.assertActive(client.query.bind(client), userId);
+      // FOR UPDATE OF a serialises this eligibility check with outcome
+      // recording on the same row (see partyRow).
       const result = await client.query(
         `SELECT a.job_id, a.worker_id, a.status, j.employer_id, j.title AS job_title,
                 worker.deleted_at AS worker_deleted_at,
@@ -283,7 +293,8 @@ export class PgMessagingRepository implements MessagingRepository {
          JOIN jobs j ON j.id = a.job_id
          JOIN users worker ON worker.id = a.worker_id
          JOIN users employer ON employer.id = j.employer_id
-         WHERE a.id = $1`,
+         WHERE a.id = $1
+         FOR UPDATE OF a`,
         [applicationId]);
       const row = result.rows[0] as Row | undefined;
       if (!row) {
@@ -366,7 +377,7 @@ export class PgMessagingRepository implements MessagingRepository {
       await client.query("BEGIN");
       await this.assertActive(client.query.bind(client), userId);
       const row = await this.partyRow(
-        client.query.bind(client), userId, conversationId);
+        client.query.bind(client), userId, conversationId, true);
       if (!canMessage(String(row.application_status))) throw preHire();
       const workerId = String(row.worker_id);
       const otherId = userId === workerId
@@ -381,9 +392,14 @@ export class PgMessagingRepository implements MessagingRepository {
          VALUES ($1, $2, $3)
          RETURNING id, conversation_id, sender_id, body, read_at, created_at`,
         [conversationId, userId, text]);
+      // GREATEST keeps last_message_at monotonic: now() is the
+      // transaction-start time, so a send that started earlier but
+      // commits after a concurrent send must not move it backwards.
       await client.query(
-        "UPDATE conversations SET last_message_at = now() WHERE id = $1",
-        [conversationId]);
+        `UPDATE conversations
+         SET last_message_at = GREATEST(last_message_at, $2::timestamptz)
+         WHERE id = $1`,
+        [conversationId, (inserted.rows[0] as Row).created_at]);
       // Generic notice only; the message text stays in the thread.
       await insertNotification(client, {
         userId: otherId,
@@ -480,11 +496,19 @@ export class MemoryMessagingRepository implements MessagingRepository {
   private refresh(conversation: Conversation & { worker_id: string }): void {
     const own = this.messages.filter(
       (m) => m.conversation_id === conversation.id);
-    const last = own[own.length - 1];
+    // Newest by (created_us, id), mirroring the Postgres lateral join,
+    // and last_message_at never moves backwards (GREATEST there).
+    const last = own.reduce<typeof own[number] | undefined>((best, m) =>
+      !best || BigInt(m.created_us) > BigInt(best.created_us) ||
+      (BigInt(m.created_us) === BigInt(best.created_us) && m.id > best.id)
+        ? m : best, undefined);
     conversation.last_message = last
       ? { body: last.body, sender_id: last.sender_id, created_at: last.created_at }
       : null;
-    conversation.last_message_at = last?.created_at ?? null;
+    if (last && (!conversation.last_message_at ||
+        last.created_at > conversation.last_message_at)) {
+      conversation.last_message_at = last.created_at;
+    }
   }
 
   async listConversations(userId: string): Promise<Conversation[]> {
