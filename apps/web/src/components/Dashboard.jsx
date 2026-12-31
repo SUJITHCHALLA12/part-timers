@@ -182,7 +182,7 @@ function WorkerDashboard({ user, setUser }) {
               Decline
             </button>
           </>)}
-          {a.status === 'hired' && (
+          {['hired', 'completed'].includes(a.status) && (
             <ContactButtons applicationId={a.id} label="Show employer contact" />)}
           {['hired', 'completed', 'no_show'].includes(a.status) && (
             <OutcomeRating applicationId={a.id} status={a.status}
@@ -311,7 +311,7 @@ function Applicants({ job, userId }) {
               shared only after they accept.</span>
             <button disabled={busy === a.id} onClick={() => act(a.id, 'rejected')}>Withdraw offer</button>
           </>}
-          {a.status === 'hired' && (
+          {['hired', 'completed'].includes(a.status) && (
             <ContactButtons applicationId={a.id} label="Show worker contact" />)}
           {['hired', 'completed', 'no_show'].includes(a.status) && (
             <OutcomeRating applicationId={a.id} status={a.status}
