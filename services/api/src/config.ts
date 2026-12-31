@@ -22,6 +22,9 @@ const envSchema = z.object({
   WEBAUTHN_RP_NAME: z.string().min(1).default("Part-Timers"),
   WEBAUTHN_ORIGINS: z.string().optional(),
   TOTP_ENCRYPTION_KEY: z.string().min(1).optional(),
+  // 32-byte base64 AES key for device-token ciphertext; unset/invalid
+  // means push registration fails closed (503), never plain text.
+  DEVICE_TOKEN_ENCRYPTION_KEY: z.string().min(1).optional(),
   PAYMENT_HASH_SECRET: z.string().min(32).optional()
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV === "production" && !env.DATABASE_URL) {
@@ -56,6 +59,7 @@ export interface Config {
   whatsapp?: WhatsAppConfig;
   webauthn?: WebAuthnConfig;
   totpEncryptionKey?: string;
+  deviceTokenEncryptionKey?: string;
   paymentHashSecret?: string;
   adminUserIds?: string[];
   trustProxy?: boolean;
@@ -88,6 +92,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     adminUserIds: parseAdminUserIds(parsed.data.ADMIN_USER_IDS),
     totpEncryptionKey: parsed.data.TOTP_ENCRYPTION_KEY,
+    deviceTokenEncryptionKey: parsed.data.DEVICE_TOKEN_ENCRYPTION_KEY,
     paymentHashSecret: parsed.data.PAYMENT_HASH_SECRET,
     webauthn: {
       // Localhost defaults are development-only; production passkey

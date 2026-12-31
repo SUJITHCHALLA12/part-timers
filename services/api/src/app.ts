@@ -45,6 +45,8 @@ import { PgAdminReportsRepository, type AdminReportsRepository } from "./modules
 import { adminReportsRouter } from "./modules/admin-reports/admin-reports.routes";
 import { PgCertificatesRepository, type CertificatesRepository } from "./modules/certificates/certificates.repository";
 import { certificatesRouter } from "./modules/certificates/certificates.routes";
+import { PgDeviceTokensRepository, type DeviceTokensRepository } from "./modules/push/device-tokens.repository";
+import { pushRouter } from "./modules/push/push.routes";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
@@ -65,6 +67,7 @@ export interface AppDeps {
   consentRepository?: ConsentRepository;
   adminReportsRepository?: AdminReportsRepository;
   certificatesRepository?: CertificatesRepository;
+  deviceTokensRepository?: DeviceTokensRepository;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -182,6 +185,12 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgCertificatesRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", certificatesRouter(certificatesRepository, jwtSecret ?? ""));
+  const deviceTokensRepository = deps.deviceTokensRepository ?? (config.databaseUrl
+    ? new PgDeviceTokensRepository(
+        getPool(config.databaseUrl, config.databaseUrlFallback),
+        config.deviceTokenEncryptionKey)
+    : undefined);
+  app.use("/api/v1", pushRouter(deviceTokensRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;
