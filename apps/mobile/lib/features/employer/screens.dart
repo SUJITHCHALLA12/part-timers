@@ -253,8 +253,7 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
   final title = TextEditingController(), pay = TextEditingController(), area = TextEditingController(),
       when = TextEditingController(), desc = TextEditingController(),
       lat = TextEditingController(), lng = TextEditingController();
-  String category = 'Shop helper', period = 'hour', payTiming = 'daily';
-  TimeOfDay? shiftStart, shiftEnd;
+  String category = 'Shop helper', period = 'hour';
   int headcount = 1;
   String? error;
   bool preview = false, posting = false;
@@ -294,24 +293,7 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
         payRupees: pay.text, payPeriod: period, area: area.text,
         latText: lat.text, lngText: lng.text, headcount: headcount,
         whenText: when.text,
-        shiftStartTime: _hhmm(shiftStart), shiftEndTime: _hhmm(shiftEnd),
-        payTiming: payTiming,
       );
-
-  static String _hhmm(TimeOfDay? t) => t == null
-      ? ''
-      : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
-  Future<void> _pickShift(bool start) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: (start ? shiftStart : shiftEnd) ??
-          TimeOfDay(hour: start ? 9 : 17, minute: 0),
-    );
-    if (picked != null && mounted) {
-      setState(() => start ? shiftStart = picked : shiftEnd = picked);
-    }
-  }
 
   Future<void> _post() async {
     final problem = _input.problem;
@@ -389,31 +371,6 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
             onChanged: (v) => setState(() => period = v ?? period),
           )),
         ]),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: OutlinedButton(
-            onPressed: () => _pickShift(true),
-            child: Text(shiftStart == null ? 'Shift starts' : 'Starts ${shiftStart!.format(context)}'),
-          )),
-          const SizedBox(width: 12),
-          Expanded(child: OutlinedButton(
-            onPressed: () => _pickShift(false),
-            child: Text(shiftEnd == null ? 'Shift ends' : 'Ends ${shiftEnd!.format(context)}'),
-          )),
-        ]),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: payTiming,
-          decoration: const InputDecoration(labelText: 'Pay timing'),
-          items: const [
-            DropdownMenuItem(value: 'end_of_shift', child: Text('At end of shift')),
-            DropdownMenuItem(value: 'daily', child: Text('Daily')),
-            DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
-            DropdownMenuItem(value: 'monthly', child: Text('Monthly')),
-            DropdownMenuItem(value: 'on_completion', child: Text('On completion')),
-          ],
-          onChanged: (v) => setState(() => payTiming = v ?? payTiming),
-        ),
         const SizedBox(height: 12),
         TextField(controller: when, decoration: const InputDecoration(labelText: 'When, e.g. Sat-Sun 10am-4pm')),
         const SizedBox(height: 12),
