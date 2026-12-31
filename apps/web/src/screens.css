@@ -1,0 +1,22 @@
+/* Starting-screen fixes: tap targets, anchors, motion, small screens. */
+.skip-link{position:absolute;left:-9999px;top:0;background:#fff;color:var(--brand-dark);padding:12px 16px;z-index:100;border-radius:0 0 8px 0}
+.skip-link:focus{left:0}
+section[id]{scroll-margin-top:84px}
+header nav a,header nav button,footer nav a{min-height:44px;display:inline-flex;align-items:center;padding:8px 6px}
+main button,.chips button{min-height:44px}
+input,select,textarea{font-size:1rem}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+.hero h1{font-size:clamp(1.9rem,6vw,2.8rem);line-height:1.15}
+.sort-label{display:inline-flex;align-items:center;gap:6px;margin:8px 0}
+.notfound{text-align:center;padding:40px 16px}
+header :focus-visible,footer :focus-visible{outline-color:#fff}
+@media (prefers-reduced-motion:reduce){
+  .skeleton{animation:none}
+  html{scroll-behavior:auto}
+}
+@media(max-width:640px){
+  main{padding:12px}
+  section{margin:24px 0}
+  .proof div{min-width:min(140px,100%)}
+  .pitch{padding:16px}
+}
