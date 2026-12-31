@@ -20,7 +20,9 @@ const JOB3 = "00000000-0000-4000-8000-000000000603";
 const guestJob: GuestJob = {
   id: JOB, title: "Evening shop helper", category: "shop_helper",
   description: "Help at counter", pay_amount_paise: 40000, pay_period: "day",
-  area: "Tadipatri", starts_at: null, ends_at: null, status: "open",
+  area: "Tadipatri", starts_at: null, ends_at: null,
+  shift_start_time: "17:00", shift_end_time: "21:00", pay_timing: "daily",
+  status: "open",
   distance_m: 500, created_at: "2026-12-31T00:00:00.000Z",
   employer_name: "Local shop", applicant_count: 2, headcount: 1
 };
@@ -284,7 +286,8 @@ describe("guest payload allow-list with filters", () => {
     expect(Object.keys(page.jobs[0]).sort()).toEqual([
       "applicant_count", "area", "category", "created_at", "description",
       "distance_m", "employer_name", "ends_at", "headcount", "id",
-      "pay_amount_paise", "pay_period", "starts_at", "status", "title"
+      "pay_amount_paise", "pay_period", "pay_timing", "shift_end_time",
+      "shift_start_time", "starts_at", "status", "title"
     ]);
     expect(JSON.stringify(page.jobs[0])).not.toContain("+910000000009");
     expect(page.jobs[0].distance_m).toBe(1000);
