@@ -71,8 +71,7 @@ describe("employer edit/repost", () => {
     const reposted = await new PgJobsRepository(closed.pool).repostJob(JOB, EMPLOYER);
     expect(reposted.id).toBe(NEW_JOB);
     const insert = closed.queries.find((q) => q.text.includes("INSERT INTO jobs"));
-    expect(insert?.text).toContain("NULL, NULL, shift_start_time, shift_end_time,");
-    expect(insert?.text).toContain("pay_timing, headcount, 'open'");
+    expect(insert?.text).toContain("NULL, NULL, headcount, 'open'");
     // A legacy label on the closed job is normalised in the clone.
     expect(insert?.params).toEqual([JOB, "shop_helper"]);
 
