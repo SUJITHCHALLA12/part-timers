@@ -16,6 +16,12 @@ export function stripInternalRewriteParam(
   req: Request, _res: Response, next: NextFunction
 ): void {
   delete (req as unknown as { _parsedUrl?: unknown })._parsedUrl;
+  // Express parses req.query before user middleware runs, so the
+  // parameter can already be present there even after the URL is fixed.
+  if (req.query && "__path" in req.query) {
+    delete (req.query as Record<string, unknown>).__path;
+  }
+  if (!req.url.startsWith("/")) { next(); return; }
   const url = new URL(req.url, "http://localhost");
   if (url.searchParams.has("__path")) {
     url.searchParams.delete("__path");
