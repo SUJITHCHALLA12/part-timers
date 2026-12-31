@@ -93,7 +93,8 @@ class NotificationsScreen extends ConsumerWidget {
               : RefreshIndicator(
                   onRefresh: () async {
                     ref.invalidate(unreadNotificationsProvider);
-                    await ref.refresh(notificationsProvider.future);
+                    ref.invalidate(notificationsProvider);
+                    await ref.read(notificationsProvider.future);
                   },
                   child: notifications.when(
                     loading: () => ListView(

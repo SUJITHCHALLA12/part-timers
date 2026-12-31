@@ -139,7 +139,8 @@ class WorkerDashboard extends ConsumerWidget {
           ref.invalidate(savedJobsProvider);
           ref.invalidate(unreadNotificationsProvider);
           ref.invalidate(applicationsProvider);
-          await ref.refresh(jobsProvider((q: '', category: null, lat: null, lng: null)).future);
+          ref.invalidate(jobsProvider((q: '', category: null, lat: null, lng: null)));
+          await ref.read(jobsProvider((q: '', category: null, lat: null, lng: null)).future);
         },
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
           Text(name == null || name.isEmpty ? 'Find part-time work near you' : 'Namaste, $name',
