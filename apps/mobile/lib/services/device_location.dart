@@ -21,9 +21,8 @@ Future<({double lat, double lng})?> coarseDeviceLocation(
   }
   try {
     final p = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.low,
-            timeLimit: Duration(seconds: 10)));
+        desiredAccuracy: LocationAccuracy.low,
+        timeLimit: const Duration(seconds: 10));
     double coarse(double v) => (v * 1000).round() / 1000;
     return (lat: coarse(p.latitude), lng: coarse(p.longitude));
   } catch (_) {
