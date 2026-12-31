@@ -6,6 +6,7 @@ import '../auth/session.dart';
 import '../stub/stub_data.dart';
 import '../profiles/screens.dart' show workerApplyReady;
 import '../worker/applications.dart';
+import '../../services/device_location.dart';
 import 'data.dart';
 
 // All copy in one place, ready to move to ARB files for Hindi.
@@ -43,7 +44,29 @@ class GuestHome extends ConsumerStatefulWidget {
 }
 
 class _GuestHomeState extends ConsumerState<GuestHome> {
-  JobQuery query = (q: '', category: null);
+  JobQuery query = (q: '', category: null, lat: null, lng: null);
+  bool locating = false;
+  String? locateMsg;
+
+  Future<void> _toggleLocation(bool on) async {
+    if (!on) {
+      setState(() {
+        locateMsg = null;
+        query = (q: query.q, category: query.category, lat: null, lng: null);
+      });
+      return;
+    }
+    setState(() { locating = true; locateMsg = null; });
+    final c = await coarseDeviceLocation((m) => locateMsg = m);
+    if (!mounted) return;
+    setState(() {
+      locating = false;
+      if (c != null) {
+        locateMsg = 'Showing jobs within 25 km of you.';
+        query = (q: query.q, category: query.category, lat: c.lat, lng: c.lng);
+      }
+    });
+  }
   int? days;
   String? kind;
 
@@ -76,7 +99,7 @@ class _GuestHomeState extends ConsumerState<GuestHome> {
           TextField(
             textInputAction: TextInputAction.search,
             decoration: const InputDecoration(hintText: S.search, prefixIcon: Icon(Icons.search)),
-            onSubmitted: (v) => setState(() => query = (q: v.trim(), category: query.category)),
+            onSubmitted: (v) => setState(() => query = (q: v.trim(), category: query.category, lat: query.lat, lng: query.lng)),
           ),
           const Padding(padding: EdgeInsets.only(top: 12, bottom: 4),
               child: Text('Kinds of part-time work', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
@@ -84,8 +107,16 @@ class _GuestHomeState extends ConsumerState<GuestHome> {
             for (final (name, icon, term) in workKinds)
               _CategoryTile(name: name, icon: icon, active: kind == term,
                   onTap: () => setState(() { kind = kind == term ? null : term;
-                      query = (q: kind ?? '', category: null); })),
+                      query = (q: kind ?? '', category: null, lat: query.lat, lng: query.lng); })),
           ])),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Location'),
+            subtitle: Text(locateMsg ??
+                'Off: browse all areas. On: jobs near you (approximate).'),
+            value: query.lat != null,
+            onChanged: locating ? null : _toggleLocation,
+          ),
           row([
             chip(S.any, days == null, () => days = null),
             chip(S.today, days == 1, () => days = 1),

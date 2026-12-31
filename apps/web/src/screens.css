@@ -33,6 +33,15 @@ header :focus-visible,footer :focus-visible{outline-color:#fff}
 .landing-step-num{display:inline-flex;width:32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;align-items:center;justify-content:center}
 details.card summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 
+.location-toggle-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0}
+.location-toggle{display:inline-flex;align-items:center;gap:10px;min-height:44px;background:none;border:0;cursor:pointer;font:inherit;color:inherit;padding:6px 4px}
+.location-toggle-track{width:52px;height:30px;border-radius:999px;background:#9db8ab;position:relative;flex:none;transition:background .15s}
+.location-toggle-thumb{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.location-toggle.is-on .location-toggle-track{background:var(--brand)}
+.location-toggle.is-on .location-toggle-thumb{left:25px}
+.location-toggle:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:8px}
+.location-toggle:disabled{opacity:.6;cursor:wait}
+@media (prefers-reduced-motion:reduce){.location-toggle-track,.location-toggle-thumb{transition:none}}
 /* Flipkart-style category slider: icon tile, name below, edge glow when selected. */
 .category-slider{display:flex;gap:10px;overflow-x:auto;padding:10px 4px 14px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .category-slider::-webkit-scrollbar{display:none}
