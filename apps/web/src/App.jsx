@@ -31,6 +31,7 @@ export default function App() {
   const [locating, setLocating] = useState(false);
   const [locateMsg, setLocateMsg] = useState('');
   const [cat, setCat] = useState('All');
+  const [kind, setKind] = useState('');
   const [sort, setSort] = useState('default');
   const [otp, setOtp] = useState(false);
   const [user, setUser] = useState(null);
@@ -81,7 +82,7 @@ export default function App() {
   const shown = jobs.filter((j) => cat === 'All' || j.category === cat);
   const filtered = Boolean(query || area || cat !== 'All' || coords);
   const clearFilters = () => {
-    setQuery(''); setArea(''); setCat('All'); setCoords(null); setLocateMsg('');
+    setQuery(''); setArea(''); setCat('All'); setKind(''); setCoords(null); setLocateMsg('');
     load({ query: '', area: '', coords: null });
   };
   const locate = () => {
@@ -148,6 +149,7 @@ export default function App() {
             else { setCoords(null); setLocateMsg(''); load({ coords: null }); }
           }} />
         <ProofBand meta={meta} />
+        <WorkKinds selected={kind} onPick={(term) => { const next = term === kind ? '' : term; setKind(next); setQuery(next); load({ query: next }); }} />
         <section id="jobs" aria-labelledby="jobs-heading">
           <h2 id="jobs-heading">Open jobs</h2>
           {status === 'ready' && (
@@ -172,7 +174,6 @@ export default function App() {
               clear={clearFilters} filtered={filtered} onEmployers={goEmployers} />
           )}
         </section>
-        <WorkKinds onPick={(kind) => { setQuery(kind); load({ query: kind }); document.getElementById('jobs')?.scrollIntoView({ behavior: 'smooth' }); }} />
         <LandingHow /><EmployerPitch signIn={signIn} /><LandingSafety /><Earnings meta={meta} /><LandingFaq />
       </>)}
     </main>

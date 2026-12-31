@@ -42,3 +42,15 @@ details.card summary{min-height:44px;display:flex;align-items:center;cursor:poin
 .location-toggle:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:8px}
 .location-toggle:disabled{opacity:.6;cursor:wait}
 @media (prefers-reduced-motion:reduce){.location-toggle-track,.location-toggle-thumb{transition:none}}
+/* Flipkart-style category slider: icon tile, name below, edge glow when selected. */
+.category-slider{display:flex;gap:10px;overflow-x:auto;padding:10px 4px 14px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.category-slider::-webkit-scrollbar{display:none}
+.category-tile{flex:0 0 auto;width:78px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:6px;background:transparent;border:0;padding:4px 2px;cursor:pointer;color:inherit}
+.category-tile-img{width:62px;height:62px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:var(--brand-mint,#e6f4ec);color:var(--brand,#037e41);border:2px solid transparent;transition:box-shadow .18s,border-color .18s,transform .18s}
+.category-tile-img svg{width:32px;height:32px}
+.category-tile-name{font-size:.78rem;line-height:1.15;text-align:center;max-width:78px}
+.category-tile:hover .category-tile-img{transform:translateY(-2px)}
+.category-tile:focus-visible{outline:3px solid var(--brand,#037e41);outline-offset:2px;border-radius:12px}
+.category-tile--active .category-tile-img{border-color:var(--brand,#037e41);box-shadow:0 0 0 2px var(--brand,#037e41),0 0 16px 4px rgba(3,126,65,.55)}
+.category-tile--active .category-tile-name{font-weight:700;color:var(--brand-dark,#025c30)}
+@media (prefers-reduced-motion:reduce){.category-tile-img{transition:none}.category-tile:hover .category-tile-img{transform:none}}
