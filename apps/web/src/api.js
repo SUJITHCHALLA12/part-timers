@@ -101,6 +101,10 @@ export async function ensureBothRole(user) {
 
 export const fetchMyApplications = async () =>
   (await authed('/api/v1/applications/me')).data ?? [];
+export const fetchSavedJobs = async () =>
+  (await authed('/api/v1/me/saved-jobs')).data ?? [];
+export const unsaveJob = async (jobId) =>
+  (await authed(`/api/v1/jobs/${jobId}/save`, { method: 'DELETE' })).data;
 export const applyToJob = async (jobId) =>
   (await authed(`/api/v1/jobs/${jobId}/applications`, { method: 'POST' })).data;
 export const withdrawApplication = async (id) =>

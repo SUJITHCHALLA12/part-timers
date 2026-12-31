@@ -6,7 +6,7 @@ import '../auth/session.dart';
 import '../jobs/data.dart';
 import 'profile.dart';
 import 'applications.dart';
-import '../jobs/screens.dart' show JobCard;
+import '../jobs/screens.dart' show CategoryTile, JobCard, workKinds;
 import '../stub/stub_data.dart';
 import '../shell_tab.dart';
 
@@ -105,15 +105,23 @@ class _ProfileSetupState extends ConsumerState<ProfileSetupScreen> {
   }
 }
 
-/// Worker dashboard with v2 profile and guest jobs.
-class WorkerDashboard extends ConsumerWidget {
+/// Signed-in home: welcome, shortcuts, category slider and job feed.
+/// Signed-out visitors get the guest/marketing home instead (shell.dart).
+class WorkerDashboard extends ConsumerStatefulWidget {
   const WorkerDashboard({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WorkerDashboard> createState() => _WorkerDashboardState();
+}
+
+class _WorkerDashboardState extends ConsumerState<WorkerDashboard> {
+  String? kind;
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     final stub = ref.watch(stubProvider);
     final profile = ref.watch(myProfileProvider);
-    final jobs = ref.watch(jobsProvider((q: '', category: null, lat: null, lng: null)));
+    final jobs = ref.watch(jobsProvider((q: kind ?? '', category: null, lat: null, lng: null)));
     final applications = ref.watch(applicationsProvider);
     final active = applications.valueOrNull?.where((a) => a.status != 'withdrawn').length ?? 0;
     final name = profile.valueOrNull?.displayName ?? session.valueOrNull?.name;
@@ -123,7 +131,7 @@ class WorkerDashboard extends ConsumerWidget {
         IconButton(tooltip: 'Saved jobs', icon: const Icon(Icons.bookmark_outline), onPressed: () => context.push('/saved')),
       ]),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(jobsProvider((q: '', category: null, lat: null, lng: null)).future),
+        onRefresh: () => ref.refresh(jobsProvider((q: kind ?? '', category: null, lat: null, lng: null)).future),
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
           Text(name == null || name.isEmpty ? 'Find part-time work near you' : 'Namaste, $name',
               style: Theme.of(context).textTheme.headlineSmall),
@@ -149,14 +157,32 @@ class WorkerDashboard extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/employer'),
           )),
-          const SizedBox(height: 16),
-          Text('Jobs near you', style: Theme.of(context).textTheme.titleLarge),
+          Card(child: ListTile(
+            leading: const Icon(Icons.person_outline),
+            title: const Text('My profile'),
+            subtitle: Text(profile.valueOrNull?.complete == true
+                ? 'Ready to apply'
+                : 'Add your name, area and skills'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/my-profile'),
+          )),
+          const Padding(padding: EdgeInsets.only(top: 16, bottom: 4),
+              child: Text('Kinds of part-time work',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+          SizedBox(height: 104, child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final (name, icon, term) in workKinds)
+              CategoryTile(name: name, icon: icon, active: kind == term,
+                  onTap: () => setState(() => kind = kind == term ? null : term)),
+          ])),
+          const SizedBox(height: 8),
+          Text(kind == null ? 'Jobs near you' : '$kind jobs',
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           ...jobs.when(
             loading: () => const [LinearProgressIndicator(), Text('Loading jobs. This can take a while on slow networks.')],
             error: (e, _) => [
               const Text('Could not load jobs. Check your connection.'),
-              FilledButton(onPressed: () => ref.invalidate(jobsProvider((q: '', category: null, lat: null, lng: null))), child: const Text('Try again')),
+              FilledButton(onPressed: () => ref.invalidate(jobsProvider((q: kind ?? '', category: null, lat: null, lng: null))), child: const Text('Try again')),
             ],
             data: (list) => list.isEmpty
                 ? const [Text('No open jobs right now. Pull down to refresh, or widen your area.')]
