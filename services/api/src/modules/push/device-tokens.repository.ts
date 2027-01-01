@@ -16,13 +16,22 @@ import { ApiError } from "../../errors";
 export const MAX_DEVICE_TOKENS = 10;
 export type DevicePlatform = "android" | "ios" | "web";
 
+export interface DeviceTokenTarget {
+  token: string;
+  platform: DevicePlatform;
+}
+
 export interface DeviceTokensRepository {
   register(
     userId: string, token: string, platform: DevicePlatform
   ): Promise<{ registered: true; platform: DevicePlatform }>;
   unregister(userId: string, token: string): Promise<{ deleted: boolean }>;
-  /** Decrypted tokens for the sender; never exposed over HTTP. */
-  tokensForUser(userId: string): Promise<string[]>;
+  /**
+   * Decrypted tokens with platform for the sender; never exposed
+   * over HTTP. Platform matters: web tokens are Web Push
+   * subscription JSON, android/ios are FCM registration tokens.
+   */
+  tokensForUser(userId: string): Promise<DeviceTokenTarget[]>;
 }
 
 const notConfigured = () => new ApiError(
@@ -119,17 +128,26 @@ export class PgDeviceTokensRepository implements DeviceTokensRepository {
     return { deleted: (result.rowCount ?? 0) > 0 };
   }
 
-  async tokensForUser(userId: string): Promise<string[]> {
+  async tokensForUser(userId: string): Promise<DeviceTokenTarget[]> {
     if (!this.key) return [];
     const result = await this.pool.query(
-      `SELECT token_ciphertext FROM device_tokens
+      `SELECT token_ciphertext, platform FROM device_tokens
        WHERE user_id = $1
        ORDER BY last_seen_at DESC
        LIMIT ${MAX_DEVICE_TOKENS}`,
       [userId]
     );
-    return (result.rows as Array<Record<string, unknown>>)
-      .map((r) => decryptDeviceToken(this.key!, String(r.token_ciphertext)))
-      .filter((t): t is string => t !== null);
+    const targets: DeviceTokenTarget[] = [];
+    for (const row of result.rows as Array<Record<string, unknown>>) {
+      const token = decryptDeviceToken(
+        this.key, String(row.token_ciphertext));
+      const platform = String(row.platform);
+      if (token !== null &&
+          (platform === "android" || platform === "ios" ||
+           platform === "web")) {
+        targets.push({ token, platform });
+      }
+    }
+    return targets;
   }
 }

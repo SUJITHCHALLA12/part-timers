@@ -61,7 +61,9 @@ function fakePool() {
     if (text.includes("SELECT token_ciphertext")) {
       return {
         rows: rows.filter((r) => r.user_id === params[0])
-          .map((r) => ({ token_ciphertext: r.token_ciphertext }))
+          .map((r) => ({
+            token_ciphertext: r.token_ciphertext, platform: r.platform
+          }))
       };
     }
     return { rows: [] };
@@ -95,7 +97,8 @@ describe("device token repository", () => {
     await repo.register(USER, TOKEN, "android");
     expect(rows).toHaveLength(1);
     expect(JSON.stringify(rows)).not.toContain(TOKEN);
-    expect(await repo.tokensForUser(USER)).toEqual([TOKEN]);
+    expect(await repo.tokensForUser(USER))
+      .toEqual([{ token: TOKEN, platform: "android" }]);
 
     // Same device signing into another account reassigns the row.
     await repo.register(USER, TOKEN, "android");
@@ -129,7 +132,8 @@ describe("device token repository", () => {
 describe("push sender stub and payload", () => {
   it("noop transport sends nothing and reports not_configured", async () => {
     const payload = buildPushPayload({ type: "offer_received", jobId: "j1" });
-    expect(await new NoopPushTransport().send([TOKEN], payload))
+    expect(await new NoopPushTransport()
+      .send([{ token: TOKEN, platform: "android" }], payload))
       .toEqual({ sent: 0, reason: "not_configured" });
   });
 

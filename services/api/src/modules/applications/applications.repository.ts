@@ -1,7 +1,10 @@
 import type { PoolClient } from "pg";
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
-import { insertNotification } from "../notifications/notifications.repository";
+import {
+  insertNotification, type NotificationType
+} from "../notifications/notifications.repository";
+import type { PushNotifier } from "../push/push.service";
 import { normalizeCategory } from "../jobs/categories";
 import {
   toPayTiming, toShiftTime, type PayTiming
@@ -165,7 +168,7 @@ function toApplication(row: ApplicationRow): ApplicationResult {
 }
 
 export class PgApplicationsRepository implements ApplicationsRepository {
-  constructor(private pool: DbPool) {}
+  constructor(private pool: DbPool, private push?: PushNotifier) {}
 
   async listForWorker(workerId: string): Promise<WorkerApplicationResult[]> {
     const result = await this.pool.query(
@@ -303,11 +306,13 @@ export class PgApplicationsRepository implements ApplicationsRepository {
           [applicationId, employerId]
         );
       }
+      const noticeType: NotificationType = status === "offered"
+        ? "offer_received"
+        : status === "shortlisted" ? "application_shortlisted"
+        : "application_rejected";
       await insertNotification(client, {
         userId: String(current.worker_id),
-        type: status === "offered" ? "offer_received"
-          : status === "shortlisted" ? "application_shortlisted"
-          : "application_rejected",
+        type: noticeType,
         title: status === "offered" ? "You have a job offer"
           : status === "shortlisted" ? "You were shortlisted"
           : "Application update",
@@ -322,6 +327,10 @@ export class PgApplicationsRepository implements ApplicationsRepository {
 
       await client.query("COMMIT");
       inTransaction = false;
+      this.push?.enqueue({
+        userId: String(current.worker_id), type: noticeType,
+        jobId: current.job_id, applicationId
+      });
       return toApplication(changed.rows[0] as ApplicationRow);
     } catch (error) {
       if (inTransaction) await client.query("ROLLBACK").catch(() => undefined);
@@ -417,9 +426,11 @@ export class PgApplicationsRepository implements ApplicationsRepository {
          VALUES ($1, $2, $3)`,
         [applicationId, workerId, accept ? "offer_accepted" : "offer_declined"]
       );
+      const noticeType: NotificationType =
+        accept ? "offer_accepted" : "offer_declined";
       await insertNotification(client, {
         userId: String(current.employer_id),
-        type: accept ? "offer_accepted" : "offer_declined",
+        type: noticeType,
         title: accept ? "Offer accepted" : "Offer declined",
         body: accept
           ? `The worker accepted your offer for "${current.job_title}". Contact details are now shared.`
@@ -442,6 +453,10 @@ export class PgApplicationsRepository implements ApplicationsRepository {
 
       await client.query("COMMIT");
       inTransaction = false;
+      this.push?.enqueue({
+        userId: String(current.employer_id), type: noticeType,
+        jobId: current.job_id, applicationId
+      });
       return toApplication(changed.rows[0] as ApplicationRow);
     } catch (error) {
       if (inTransaction) await client.query("ROLLBACK").catch(() => undefined);
@@ -549,6 +564,11 @@ export class PgApplicationsRepository implements ApplicationsRepository {
 
       await client.query("COMMIT");
       inTransaction = false;
+      this.push?.enqueue({
+        userId: String(job.rows[0].employer_id),
+        type: "application_received", jobId,
+        applicationId: String((inserted.rows[0] as ApplicationRow).id)
+      });
       return toApplication(inserted.rows[0] as ApplicationRow);
     } catch (error) {
       if (inTransaction) {
@@ -599,6 +619,14 @@ export class PgApplicationsRepository implements ApplicationsRepository {
       }
       await client.query("COMMIT");
       inTransaction = false;
+      if (job.rows[0]) {
+        this.push?.enqueue({
+          userId: String(job.rows[0].employer_id),
+          type: "application_withdrawn",
+          jobId: (changed.rows[0] as ApplicationRow).job_id,
+          applicationId
+        });
+      }
       return toApplication(changed.rows[0] as ApplicationRow);
     } catch (error) {
       if (inTransaction) await client.query("ROLLBACK").catch(() => undefined);

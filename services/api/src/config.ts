@@ -25,6 +25,11 @@ const envSchema = z.object({
   // 32-byte base64 AES key for device-token ciphertext; unset/invalid
   // means push registration fails closed (503), never plain text.
   DEVICE_TOKEN_ENCRYPTION_KEY: z.string().min(1).optional(),
+  // Push sender (FCM HTTP v1) service-account credentials. All three
+  // or none: a partial set leaves sending disabled, never half-on.
+  FCM_PROJECT_ID: z.string().min(1).optional(),
+  FCM_SERVICE_ACCOUNT_EMAIL: z.string().min(1).optional(),
+  FCM_PRIVATE_KEY: z.string().min(1).optional(),
   PAYMENT_HASH_SECRET: z.string().min(32).optional()
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV === "production" && !env.DATABASE_URL) {
@@ -49,6 +54,12 @@ export interface WebAuthnConfig {
   origins: string[];
 }
 
+export interface FcmSenderConfig {
+  projectId: string;
+  clientEmail: string;
+  privateKey: string;
+}
+
 export interface Config {
   nodeEnv: "development" | "test" | "production";
   port: number;
@@ -60,6 +71,7 @@ export interface Config {
   webauthn?: WebAuthnConfig;
   totpEncryptionKey?: string;
   deviceTokenEncryptionKey?: string;
+  fcm?: FcmSenderConfig;
   paymentHashSecret?: string;
   adminUserIds?: string[];
   trustProxy?: boolean;
@@ -93,6 +105,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     adminUserIds: parseAdminUserIds(parsed.data.ADMIN_USER_IDS),
     totpEncryptionKey: parsed.data.TOTP_ENCRYPTION_KEY,
     deviceTokenEncryptionKey: parsed.data.DEVICE_TOKEN_ENCRYPTION_KEY,
+    fcm: parsed.data.FCM_PROJECT_ID &&
+      parsed.data.FCM_SERVICE_ACCOUNT_EMAIL && parsed.data.FCM_PRIVATE_KEY
+      ? {
+          projectId: parsed.data.FCM_PROJECT_ID,
+          clientEmail: parsed.data.FCM_SERVICE_ACCOUNT_EMAIL,
+          // Env stores usually escape newlines in the PEM.
+          privateKey: parsed.data.FCM_PRIVATE_KEY.replace(/\\n/g, "\n")
+        }
+      : undefined,
     paymentHashSecret: parsed.data.PAYMENT_HASH_SECRET,
     webauthn: {
       // Localhost defaults are development-only; production passkey
