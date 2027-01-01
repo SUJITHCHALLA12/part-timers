@@ -242,6 +242,14 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => context.push('/payment-details'),
           ),
           ListTile(
+            leading: const Icon(Icons.key_outlined),
+            title: const Text('Sign-in security'),
+            subtitle: const Text(
+                'Passkeys and authenticator two-step verification'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/security'),
+          ),
+          ListTile(
             leading: Badge(
               isLabelVisible: unread > 0,
               label: Text('$unread'),

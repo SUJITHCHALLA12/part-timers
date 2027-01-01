@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'features/account/screens.dart';
+import 'features/account/security.dart';
 import 'features/auth/login_screen.dart';
 import 'features/employer/data.dart';
 import 'features/employer/screens.dart';
@@ -114,5 +115,6 @@ final _router = GoRouter(
   GoRoute(path: '/earnings', builder: (_, __) => _inner(const EarningsScreen())),
   GoRoute(path: '/payment-details', builder: (_, __) => _inner(const PaymentDetailsScreen())),
   GoRoute(path: '/settings', builder: (_, __) => _inner(const SettingsScreen())),
+  GoRoute(path: '/security', builder: (_, __) => _inner(const SecurityScreen())),
   ],
 );
