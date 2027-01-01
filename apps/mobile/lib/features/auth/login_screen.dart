@@ -7,7 +7,7 @@ import '../account/security.dart';
 import 'session.dart';
 
 abstract class _S {
-  static const title = 'Sign in', phone = 'WhatsApp number', code = '6-digit code';
+  static const phone = 'WhatsApp number', code = '6-digit code';
   static const send = 'Send code on WhatsApp', verify = 'Verify and continue';
   static const badPhone = 'Enter a 10-digit mobile number', badCode = 'Enter the 6-digit code';
   static const change = 'Change number', resend = 'Resend code';

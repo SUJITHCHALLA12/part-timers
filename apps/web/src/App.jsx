@@ -163,7 +163,7 @@ export default function App() {
           <p><a className="cta share" href="/#jobs">See open jobs</a>{' '}
             <button className="cta" onClick={goEmployers}>Post a job</button></p></div>
       ) : (<>
-        <Hero query={query} setQuery={setQuery} area={area} setArea={setArea}
+        <Hero query={query} setQuery={setQuery} area={area} setArea={setArea} categories={meta?.categories ?? []}
           areas={meta?.areas ?? []}
           onSearch={(a) => { load(a ? { area: a } : {}); document.getElementById('jobs')?.scrollIntoView({ behavior: 'smooth' }); }}
           locationOn={Boolean(coords)} locating={locating} locateMsg={locateMsg}

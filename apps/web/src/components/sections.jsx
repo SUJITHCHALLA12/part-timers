@@ -13,16 +13,36 @@ export const Header = ({ signIn, user, onDashboard, onSignOut, onEmployers }) =>
       <button onClick={onSignOut}>Sign out</button></>
       : <button className="cta" onClick={() => signIn()}>Sign in</button>}</nav></header>);
 
-export function Hero({ query, setQuery, area, setArea, areas, onSearch, locationOn, onLocationToggle, locating, locateMsg }) {
+const JOB_SUGGESTIONS = [
+  'Delivery', 'Shop helper', 'Café staff', 'Cleaning', 'Cooking',
+  'Tutoring', 'Event help', 'Driving', 'Packing', 'Farm work',
+  'Construction', 'Household', 'Office', 'Cashier', 'Waiter',
+  'Data entry', 'Sales', 'Security guard', 'Tailoring', 'Electrician',
+];
+
+export function Hero({ query, setQuery, area, setArea, areas, categories = [], onSearch, locationOn, onLocationToggle, locating, locateMsg }) {
+  const jobSuggestions = [...new Set([
+    ...categories.map(({ category }) => category), ...JOB_SUGGESTIONS,
+  ])];
   return (
     <section className="hero">
       <h1>Find part-time work near you</h1>
       <p>Browse open jobs from local employers — clear pay, area and timings.</p>
       <form className="searchbar" onSubmit={(e) => { e.preventDefault(); onSearch(); }}>
         <input type="search" aria-label="Job or skill" placeholder="Job or skill — e.g. shop helper"
+          list="job-suggestions" autoComplete="off"
           value={query} onChange={(e) => setQuery(e.target.value)} />
+        <datalist id="job-suggestions">
+          {jobSuggestions.map((suggestion) => (
+            <option key={suggestion} value={suggestion} />
+          ))}
+        </datalist>
         <input type="search" aria-label="Area or PIN code" placeholder="Area or PIN code"
+          list="area-suggestions" autoComplete="off"
           value={area} onChange={(e) => setArea(e.target.value)} />
+        <datalist id="area-suggestions">
+          {areas.map(({ area: a }) => <option key={a} value={a} />)}
+        </datalist>
         <button className="cta" type="submit">Search jobs</button>
       </form>
       <div className="hero-actions">

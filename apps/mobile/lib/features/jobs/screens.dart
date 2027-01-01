@@ -96,10 +96,35 @@ class _GuestHomeState extends ConsumerState<GuestHome> {
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(jobsProvider(query).future),
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
-          TextField(
-            textInputAction: TextInputAction.search,
-            decoration: const InputDecoration(hintText: S.search, prefixIcon: Icon(Icons.search)),
-            onSubmitted: (v) => setState(() => query = (q: v.trim(), category: query.category, lat: query.lat, lng: query.lng)),
+          Autocomplete<String>(
+            optionsBuilder: (value) {
+              final text = value.text.trim().toLowerCase();
+              const suggestions = [
+                'Delivery', 'Shop helper', 'Café staff', 'Cleaning',
+                'Cooking', 'Tutoring', 'Event help', 'Driving', 'Packing',
+                'Farm work', 'Construction', 'Household', 'Office',
+                'Cashier', 'Waiter', 'Data entry', 'Sales',
+                'Security guard', 'Tailoring', 'Electrician',
+              ];
+              if (text.isEmpty) return const Iterable<String>.empty();
+              return suggestions.where(
+                  (s) => s.toLowerCase().contains(text));
+            },
+            onSelected: (v) => setState(() => query =
+                (q: v, category: query.category, lat: query.lat, lng: query.lng)),
+            fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>
+                TextField(
+              controller: controller,
+              focusNode: focusNode,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                  hintText: S.search, prefixIcon: Icon(Icons.search)),
+              onSubmitted: (v) => setState(() => query = (
+                  q: v.trim(),
+                  category: query.category,
+                  lat: query.lat,
+                  lng: query.lng)),
+            ),
           ),
           const Padding(padding: EdgeInsets.only(top: 12, bottom: 4),
               child: Text('Kinds of part-time work', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
