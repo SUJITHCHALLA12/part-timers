@@ -5,7 +5,7 @@ import { SaveButton } from './Activity.jsx';
 import LocationToggle from './LocationToggle.jsx';
 
 export const Header = ({ signIn, user, onDashboard, onSignOut, onEmployers }) => (
-  <header><a className="logo" href="./"><img src="/logo.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav>{user
+  <header><a className="logo" href="./"><img src="/logo-small.svg" alt="Part-Timers logo" width="36" height="36" />Part-Timers</a><nav>{user
     ? <><button onClick={onDashboard}>Home</button><a href="/#how">How it works</a><a href="/safety">Safety</a></>
     : <><a href="/#jobs">Jobs</a><a href="/#how">How it works</a><a href="/#safety">Safety</a></>}
     <button onClick={onEmployers}>Post a job</button>
@@ -190,7 +190,7 @@ export const FAQ = () => (
 export const Footer = ({ meta }) => (
   <footer>
     <div className="footer-cols">
-      <div><div className="logo"><img src="/logo.svg" alt="" width="28" height="28" /> Part-Timers</div>
+      <div><div className="logo"><img src="/logo-small.svg" alt="" width="28" height="28" /> Part-Timers</div>
         <p>Local part-time work in India. No fees charged to workers.</p></div>
       {meta?.areas?.length > 0 && <nav aria-label="Jobs by area"><h3>Jobs by area</h3>
         {meta.areas.slice(0, 8).map(({ area, count }) => (

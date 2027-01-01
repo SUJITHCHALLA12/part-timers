@@ -35,7 +35,7 @@ export function setSeo({ title, description, path, jsonLd }) {
   setTag('link[rel="canonical"]', () => document.createElement('link'),
     { rel: 'canonical', href: url });
   for (const [prop, content] of [['og:title', title], ['og:description', description],
-    ['og:url', url], ['og:type', 'website'], ['og:image', `${window.location.origin}/logo.svg`]]) {
+    ['og:url', url], ['og:type', 'website'], ['og:image', `${window.location.origin}/og-image.png`]]) {
     setTag(`meta[property="${prop}"]`, () => document.createElement('meta'), { property: prop, content });
   }
   document.head.querySelectorAll('script[data-seo-jsonld]').forEach((n) => n.remove());
