@@ -7,6 +7,7 @@ import {
 } from '../api.js';
 import { WORK_CATEGORIES } from './Profiles.jsx';
 import { disablePush, enablePush, pushState } from '../push.js';
+import { initialShiftPayTiming, shiftPayTimingPatch } from '../jobEdit.js';
 
 const whenLabel = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', {
   day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
@@ -249,8 +250,13 @@ export function EditJobForm({ job, onDone, onCancel }) {
   const [form, setForm] = useState({
     title: job.title, category: job.category, description: job.description ?? '',
     pay: String(job.pay_amount_paise / 100), pay_period: job.pay_period,
+    ...initialShiftPayTiming(job),
     area: job.area, headcount: String(job.headcount ?? 1), lat: '', lng: '',
   });
+  // Jobs posted before shift/pay-timing existed have none stored;
+  // prompt for them, but leaving all three blank keeps the edit
+  // unblocked (the API keeps the stored nulls when they are omitted).
+  const shiftPayTimingMissing = !job.shift_start_time || !job.pay_timing;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -263,11 +269,14 @@ export function EditJobForm({ job, onDone, onCancel }) {
     if (form.title.trim().length < 3) return setError('Give the job a title (at least 3 characters).');
     if (!form.area.trim()) return setError('Enter the area where the work is.');
     if (!(pay > 0)) return setError('Enter the pay amount in rupees.');
+    const shiftPay = shiftPayTimingPatch(form);
+    if (shiftPay.error) return setError(shiftPay.error);
     const patch = {
       title: form.title.trim(), category: form.category,
       description: form.description.trim(), pay_amount_paise: pay,
       pay_period: form.pay_period, area: form.area.trim(),
       headcount: Math.max(1, Math.min(100, Number(form.headcount) || 1)),
+      ...shiftPay.patch,
     };
     if (form.lat.trim() || form.lng.trim()) {
       const lat = Number(form.lat); const lng = Number(form.lng);
@@ -297,6 +306,21 @@ export function EditJobForm({ job, onDone, onCancel }) {
       <label>Per<select value={form.pay_period} onChange={set('pay_period')}>
         {['hour', 'day', 'shift', 'month'].map((p) => <option key={p}>{p}</option>)}
       </select></label>
+      <label>Shift starts<input type="time" required={Boolean(job.shift_start_time)}
+        value={form.shift_start_time} onChange={set('shift_start_time')} /></label>
+      <label>Shift ends<input type="time" required={Boolean(job.shift_end_time)}
+        value={form.shift_end_time} onChange={set('shift_end_time')} /></label>
+      <label>Pay timing<select value={form.pay_timing} onChange={set('pay_timing')}>
+        {!job.pay_timing && <option value="">Not set yet</option>}
+        <option value="end_of_shift">At end of shift</option>
+        <option value="daily">Daily</option>
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+        <option value="on_completion">On completion</option></select></label>
+      {shiftPayTimingMissing && (
+        <p>Add the shift time and pay timing so workers know when they work
+          and when they are paid. Leave them blank only if you are not
+          ready to set them yet.</p>)}
       <label>Area<input value={form.area} onChange={set('area')} /></label>
       <label>Workers needed<input type="number" min="1" max="100"
         value={form.headcount} onChange={set('headcount')} /></label>

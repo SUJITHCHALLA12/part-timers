@@ -95,6 +95,9 @@ class EmployerJob {
     required this.createdAt,
     this.startsAt,
     this.endsAt,
+    this.shiftStartTime,
+    this.shiftEndTime,
+    this.payTiming,
   });
 
   factory EmployerJob.fromJson(Map<String, dynamic> json) => EmployerJob(
@@ -115,12 +118,20 @@ class EmployerJob {
         endsAt: json['ends_at'] == null
             ? null
             : DateTime.parse(json['ends_at'] as String).toLocal(),
+        // Null on jobs posted before shift/pay-timing existed.
+        shiftStartTime: _shiftTime(json['shift_start_time']),
+        shiftEndTime: _shiftTime(json['shift_end_time']),
+        payTiming: json['pay_timing'] as String?,
       );
+
+  static String? _shiftTime(Object? value) =>
+      value is String && value.length >= 5 ? value.substring(0, 5) : null;
 
   final String id, title, category, description, payPeriod, area, status;
   final int payAmountPaise, headcount, applicantCount;
   final DateTime createdAt;
   final DateTime? startsAt, endsAt;
+  final String? shiftStartTime, shiftEndTime, payTiming;
 
   bool get isOpen => status == 'open';
   bool get isClosed => status == 'closed';
@@ -203,6 +214,13 @@ class JobApplicant {
 /// PATCH /api/v1/jobs/:jobId. Area and location are left untouched:
 /// the edit form does not collect coordinates, and changing only the
 /// displayed area would leave nearby search using the old point.
+///
+/// Shift/pay-timing mirror the post form and the PATCH contract: the
+/// fields are optional on edit, the shift bounds go together, and
+/// stored values cannot be cleared back to null. Jobs posted before
+/// shift/pay-timing existed may have nulls; leaving all three empty
+/// omits them so the stored nulls stay untouched and a typo fix is
+/// never blocked, while filling in any one requires all three.
 class EditJobInput {
   const EditJobInput({
     required this.title,
@@ -211,9 +229,13 @@ class EditJobInput {
     required this.payRupees,
     required this.payPeriod,
     required this.headcount,
+    this.shiftStartTime = '',
+    this.shiftEndTime = '',
+    this.payTiming = '',
   });
 
   final String title, category, description, payRupees, payPeriod;
+  final String shiftStartTime, shiftEndTime, payTiming;
   final int headcount;
 
   String? get problem {
@@ -228,6 +250,19 @@ class EditJobInput {
     if (headcount < 1 || headcount > 100) {
       return 'Workers needed must be 1 to 100.';
     }
+    if (shiftStartTime.isEmpty && shiftEndTime.isEmpty && payTiming.isEmpty) {
+      return null;
+    }
+    final time = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
+    if (!time.hasMatch(shiftStartTime) || !time.hasMatch(shiftEndTime)) {
+      return 'Add the shift start and end time.';
+    }
+    if (shiftStartTime == shiftEndTime) {
+      return 'Shift end must differ from shift start. An end earlier than the start means the shift ends the next day.';
+    }
+    if (!const ['end_of_shift', 'daily', 'weekly', 'monthly', 'on_completion'].contains(payTiming)) {
+      return 'Pick when the worker is paid.';
+    }
     return null;
   }
 
@@ -239,6 +274,15 @@ class EditJobInput {
         'pay_amount_paise': (double.parse(payRupees.trim()) * 100).round(),
         'pay_period': payPeriod,
         'headcount': headcount,
+        // All three together or not at all; `problem` blocks partial
+        // input before this is sent.
+        if (shiftStartTime.isNotEmpty &&
+            shiftEndTime.isNotEmpty &&
+            payTiming.isNotEmpty) ...{
+          'shift_start_time': shiftStartTime,
+          'shift_end_time': shiftEndTime,
+          'pay_timing': payTiming,
+        },
       };
 }
 
