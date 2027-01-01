@@ -386,6 +386,7 @@ export class PgAuthRepository implements AuthRepository {
       await client.query("DELETE FROM webauthn_credentials WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM user_totp WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM totp_recovery_codes WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM email_otp_challenges WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM profile_photos WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM payout_methods WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM employer_billing_profiles WHERE user_id = $1", [userId]);
@@ -402,6 +403,10 @@ export class PgAuthRepository implements AuthRepository {
            display_name = NULL, area = NULL, location = NULL,
            rating_avg = NULL, rating_count = 0,
            preferred_language = NULL, adult_confirmed_at = NULL,
+           first_name = NULL, last_name = NULL, date_of_birth = NULL,
+           qualification = NULL, "current_role" = NULL, email = NULL,
+           email_verified_at = NULL, onboarding_completed_at = NULL,
+           tour_completed_at = NULL,
            employer_verified_at = NULL,
            deleted_at = now(), updated_at = now()
          WHERE id = $1`,

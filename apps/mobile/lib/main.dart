@@ -9,6 +9,7 @@ import 'features/employer/data.dart';
 import 'features/employer/screens.dart';
 import 'features/jobs/data.dart';
 import 'features/jobs/screens.dart';
+import 'features/onboarding/post_login_onboarding.dart';
 import 'features/onboarding/start_gate.dart';
 import 'features/payments/screens.dart';
 import 'features/profiles/screens.dart';
@@ -83,7 +84,18 @@ final _router = GoRouter(
   errorBuilder: (_, __) => const _NotFoundScreen(),
   routes: [
   GoRoute(path: '/', builder: (_, __) => const StartGate()),
-  GoRoute(path: '/login', builder: (_, __) => _inner(const OtpLoginScreen())),
+  GoRoute(
+    path: '/login',
+    builder: (_, state) => _inner(OtpLoginScreen(
+        initialMode: state.uri.queryParameters['as'])),
+  ),
+  GoRoute(
+    path: '/onboarding',
+    builder: (_, state) => _inner(PostLoginOnboardingScreen(
+        mode: state.uri.queryParameters['as'] == 'client'
+            ? 'client'
+            : 'worker')),
+  ),
   GoRoute(
     path: '/job',
     redirect: (_, s) => s.extra is GuestJob ? null : '/',

@@ -95,6 +95,24 @@ export async function signOut() {
 }
 
 export const fetchMe = async () => (await authed('/api/v1/auth/me')).user;
+export const fetchOnboarding = async () =>
+  (await authed('/api/v1/auth/onboarding')).data;
+export const saveOnboardingProfile = async (body) =>
+  (await authed('/api/v1/auth/onboarding/profile', {
+    method: 'PUT', body: JSON.stringify(body),
+  })).data;
+export const requestEmailOtp = (email) =>
+  authed('/api/v1/auth/onboarding/email/request', {
+    method: 'POST', body: JSON.stringify({ email }),
+  });
+export const verifyEmailOtp = async (email, code) =>
+  (await authed('/api/v1/auth/onboarding/email/verify', {
+    method: 'POST', body: JSON.stringify({ email, code }),
+  })).data;
+export const completeTour = async () =>
+  (await authed('/api/v1/auth/onboarding/tour/complete', {
+    method: 'POST', body: JSON.stringify({}),
+  })).data;
 export const patchProfile = async (patch) =>
   (await authed('/api/v1/profile/me', { method: 'PATCH', body: JSON.stringify(patch) })).data;
 

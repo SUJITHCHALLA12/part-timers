@@ -30,7 +30,9 @@ const envSchema = z.object({
   FCM_PROJECT_ID: z.string().min(1).optional(),
   FCM_SERVICE_ACCOUNT_EMAIL: z.string().min(1).optional(),
   FCM_PRIVATE_KEY: z.string().min(1).optional(),
-  PAYMENT_HASH_SECRET: z.string().min(32).optional()
+  PAYMENT_HASH_SECRET: z.string().min(32).optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().min(3).optional()
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV === "production" && !env.DATABASE_URL) {
     ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "DATABASE_URL is required in production" });
@@ -73,6 +75,7 @@ export interface Config {
   deviceTokenEncryptionKey?: string;
   fcm?: FcmSenderConfig;
   paymentHashSecret?: string;
+  emailOtp?: { apiKey: string; from: string };
   adminUserIds?: string[];
   trustProxy?: boolean;
   ipIntelUrl?: string;
@@ -115,6 +118,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         }
       : undefined,
     paymentHashSecret: parsed.data.PAYMENT_HASH_SECRET,
+    emailOtp: parsed.data.RESEND_API_KEY && parsed.data.EMAIL_FROM
+      ? { apiKey: parsed.data.RESEND_API_KEY, from: parsed.data.EMAIL_FROM }
+      : undefined,
     webauthn: {
       // Localhost defaults are development-only; production passkey
       // endpoints fail closed without an explicit RP ID and origins.

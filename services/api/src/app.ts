@@ -16,7 +16,8 @@ import type { EmployerJobsRepository } from "./modules/jobs/jobs.repository";
 import { PgAuthRepository, type AuthRepository } from "./modules/auth/auth.repository";
 import { authRouter } from "./modules/auth/auth.routes";
 import { AuthService } from "./modules/auth/auth.service";
-import { createOtpSender, type OtpSender } from "./modules/auth/sender";
+import { createEmailOtpSender, createOtpSender, type OtpSender } from "./modules/auth/sender";
+import { PgOnboardingRepository, onboardingRouter, type EmailOtpSender, type OnboardingRepository } from "./modules/auth/onboarding";
 import { HttpIpIntelProvider, NullIpIntelProvider, type IpIntelProvider } from "./modules/location/location";
 import { locationRouter } from "./modules/location/location.routes";
 import { PgProfilesRepository, type ProfilesRepository } from "./modules/profiles/profiles.repository";
@@ -73,6 +74,8 @@ export interface AppDeps {
   certificatesRepository?: CertificatesRepository;
   deviceTokensRepository?: DeviceTokensRepository;
   connectsRepository?: ConnectsRepository;
+  onboardingRepository?: OnboardingRepository;
+  emailOtpSender?: EmailOtpSender | null;
   pushNotifier?: PushNotifier;
 }
 
@@ -114,6 +117,12 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
       })
     : undefined;
   app.use("/api/v1", authRouter(authService, authRepository, jwtSecret ?? ""));
+  const onboardingRepository = deps.onboardingRepository ?? (config.databaseUrl
+    ? new PgOnboardingRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", onboardingRouter(onboardingRepository,
+    deps.emailOtpSender !== undefined ? deps.emailOtpSender : createEmailOtpSender(config),
+    jwtSecret ?? ""));
   const passkeyRepository = deps.passkeyRepository ?? (config.databaseUrl
     ? new PgPasskeyRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);

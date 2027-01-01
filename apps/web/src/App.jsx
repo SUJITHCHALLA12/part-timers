@@ -35,6 +35,10 @@ export default function App() {
   const [kind, setKind] = useState('');
   const [sort, setSort] = useState('default');
   const [otp, setOtp] = useState(false);
+  const [loginMode, setLoginMode] = useState(() => {
+    try { return localStorage.getItem('pt_dashboard_mode') === 'client' ? 'client' : 'worker'; }
+    catch { return 'worker'; }
+  });
   const [user, setUser] = useState(null);
   const [view, setView] = useState('home');
   // Push deep links land on /?tab=notifications (or messages).
@@ -87,7 +91,11 @@ export default function App() {
     }
   }, []);
 
-  const signIn = (next) => {
+  const signIn = (next, mode) => {
+    if (mode) {
+      setLoginMode(mode);
+      try { localStorage.setItem('pt_dashboard_mode', mode); } catch { /* private mode */ }
+    }
     setIntent(next ?? null);
     setIntentSeq((s) => s + 1);
     if (user) setView('dashboard');
@@ -116,7 +124,7 @@ export default function App() {
     );
   };
   const goEmployers = () => {
-    if (user) { setIntent('post'); setIntentSeq((s) => s + 1); setView('dashboard'); return; }
+    if (user) { setLoginMode('client'); try { localStorage.setItem('pt_dashboard_mode', 'client'); } catch { /* private mode */ } setIntent('post'); setIntentSeq((s) => s + 1); setView('dashboard'); return; }
     if (route.name !== 'home') { window.location.href = '/#employers'; return; }
     setView('home');
     requestAnimationFrame(() => document.getElementById('employers')?.scrollIntoView({ behavior: 'smooth' }));
@@ -155,7 +163,7 @@ export default function App() {
           <p><a className="cta share" href="/#jobs">See open jobs</a>{' '}
             <button className="cta" onClick={goEmployers}>Post a job</button></p></div>
       ) : (<>
-        <Hero query={query} setQuery={setQuery} area={area} setArea={setArea}
+        <Hero query={query} setQuery={setQuery} area={area} setArea={setArea} categories={meta?.categories ?? []}
           areas={meta?.areas ?? []}
           onSearch={(a) => { load(a ? { area: a } : {}); document.getElementById('jobs')?.scrollIntoView({ behavior: 'smooth' }); }}
           locationOn={Boolean(coords)} locating={locating} locateMsg={locateMsg}
@@ -194,8 +202,12 @@ export default function App() {
     </main>
     <Footer meta={meta} />
     <OtpModal open={otp} onClose={() => setOtp(false)}
+      mode={loginMode} onModeChange={setLoginMode}
       onSignedIn={(u) => {
-        setUser(u); setOtp(false); setView('dashboard');
+        setUser(u); setOtp(false);
+        setIntent(loginMode === 'client' ? 'post' : 'jobs');
+        setIntentSeq((s) => s + 1);
+        setView('dashboard');
         syncPushRegistration();
       }} />
   </>);
