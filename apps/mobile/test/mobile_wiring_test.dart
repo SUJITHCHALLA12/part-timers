@@ -97,6 +97,51 @@ void main() {
     expect(json.containsKey('area'), isFalse);
     expect(json.containsKey('lat'), isFalse);
     expect(json.containsKey('lng'), isFalse);
+    // No shift/pay-timing given: omitted, stored values untouched.
+    expect(json.containsKey('shift_start_time'), isFalse);
+    expect(json.containsKey('pay_timing'), isFalse);
+
+    const withShift = EditJobInput(
+      title: 'Night guard',
+      category: 'other',
+      description: '',
+      payRupees: '500',
+      payPeriod: 'shift',
+      headcount: 1,
+      shiftStartTime: '22:00',
+      shiftEndTime: '06:00',
+      payTiming: 'end_of_shift',
+    );
+    expect(withShift.problem, isNull);
+    expect(withShift.toJson()['shift_start_time'], '22:00');
+    expect(withShift.toJson()['shift_end_time'], '06:00');
+    expect(withShift.toJson()['pay_timing'], 'end_of_shift');
+
+    EditJobInput partial({
+      String start = '',
+      String end = '',
+      String timing = '',
+    }) =>
+        EditJobInput(
+          title: 'Cafe helper',
+          category: 'cooking',
+          description: '',
+          payRupees: '150',
+          payPeriod: 'hour',
+          headcount: 1,
+          shiftStartTime: start,
+          shiftEndTime: end,
+          payTiming: timing,
+        );
+    expect(partial(start: '09:00', timing: 'daily').problem,
+        contains('shift'));
+    expect(partial(timing: 'daily').problem, contains('shift'));
+    expect(partial(start: '09:00', end: '09:00', timing: 'daily').problem,
+        contains('differ'));
+    expect(partial(start: '09:00', end: '17:00').problem, contains('paid'));
+    expect(
+        partial(start: '09:00', end: '17:00', timing: 'later').problem,
+        contains('paid'));
 
     const bad = EditJobInput(
       title: 'Hi',
@@ -131,5 +176,41 @@ void main() {
     expect(withStatus('no_show').canRate, isFalse);
     expect(applicantStatusLabel('completed'), 'Completed');
     expect(applicantStatusLabel('no_show'), 'No-show');
+  });
+
+  test('employer jobs parse shift/pay-timing, legacy nulls included', () {
+    Map<String, dynamic> row(Map<String, Object?> extra) => {
+          'id': 'job-1',
+          'title': 'Cafe helper',
+          'category': 'cooking',
+          'description': '',
+          'pay_amount_paise': 15000,
+          'pay_period': 'hour',
+          'area': 'Tadipatri',
+          'headcount': 1,
+          'status': 'open',
+          'applicant_count': 0,
+          'created_at': '2027-01-01T08:00:00.000Z',
+          ...extra,
+        };
+    final jobs = parseEmployerJobs({
+      'data': [
+        row({
+          'shift_start_time': '09:00',
+          'shift_end_time': '17:00',
+          'pay_timing': 'weekly',
+        }),
+        row({
+          'shift_start_time': null,
+          'shift_end_time': null,
+          'pay_timing': null,
+        }),
+      ],
+    });
+    expect(jobs[0].shiftStartTime, '09:00');
+    expect(jobs[0].shiftEndTime, '17:00');
+    expect(jobs[0].payTiming, 'weekly');
+    expect(jobs[1].shiftStartTime, isNull);
+    expect(jobs[1].payTiming, isNull);
   });
 }

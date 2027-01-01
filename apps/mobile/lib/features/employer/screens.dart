@@ -50,6 +50,19 @@ Future<void> ensureEmployerRole(WidgetRef ref) async {
 
 String _date(DateTime value) => '${value.day}/${value.month}/${value.year}';
 
+String _hhmm(TimeOfDay? t) => t == null
+    ? ''
+    : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+TimeOfDay? _shiftTimeOfDay(String? value) {
+  final parts = value?.split(':') ?? const [];
+  if (parts.length != 2) return null;
+  final hour = int.tryParse(parts[0]);
+  final minute = int.tryParse(parts[1]);
+  if (hour == null || minute == null || hour > 23 || minute > 59) return null;
+  return TimeOfDay(hour: hour, minute: minute);
+}
+
 class _SignInPrompt extends StatelessWidget {
   const _SignInPrompt({required this.text});
   final String text;
@@ -299,10 +312,6 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
         shiftStartTime: _hhmm(shiftStart), shiftEndTime: _hhmm(shiftEnd),
         payTiming: payTiming,
       );
-
-  static String _hhmm(TimeOfDay? t) => t == null
-      ? ''
-      : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   Future<void> _pickShift(bool start) async {
     final picked = await showTimePicker(
@@ -691,6 +700,11 @@ class _EditJobDialogState extends ConsumerState<_EditJobDialog> {
   late String category = widget.job.category;
   late String period = widget.job.payPeriod;
   late int headcount = widget.job.headcount;
+  // Prefilled from the job; null/'' on jobs posted before
+  // shift/pay-timing existed (see EditJobInput for the rules).
+  late TimeOfDay? shiftStart = _shiftTimeOfDay(widget.job.shiftStartTime);
+  late TimeOfDay? shiftEnd = _shiftTimeOfDay(widget.job.shiftEndTime);
+  late String payTiming = widget.job.payTiming ?? '';
   String? error;
   bool saving = false;
 
@@ -702,6 +716,17 @@ class _EditJobDialogState extends ConsumerState<_EditJobDialog> {
     super.dispose();
   }
 
+  Future<void> _pickShift(bool start) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: (start ? shiftStart : shiftEnd) ??
+          TimeOfDay(hour: start ? 9 : 17, minute: 0),
+    );
+    if (picked != null && mounted) {
+      setState(() => start ? shiftStart = picked : shiftEnd = picked);
+    }
+  }
+
   Future<void> _save() async {
     final input = EditJobInput(
       title: title.text,
@@ -710,6 +735,9 @@ class _EditJobDialogState extends ConsumerState<_EditJobDialog> {
       payRupees: pay.text,
       payPeriod: period,
       headcount: headcount,
+      shiftStartTime: _hhmm(shiftStart),
+      shiftEndTime: _hhmm(shiftEnd),
+      payTiming: payTiming,
     );
     final problem = input.problem;
     if (problem != null) {
@@ -796,6 +824,41 @@ class _EditJobDialogState extends ConsumerState<_EditJobDialog> {
                 ),
               ),
             ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: OutlinedButton(
+                onPressed: () => _pickShift(true),
+                child: Text(shiftStart == null ? 'Shift starts' : 'Starts ${shiftStart!.format(context)}'),
+              )),
+              const SizedBox(width: 12),
+              Expanded(child: OutlinedButton(
+                onPressed: () => _pickShift(false),
+                child: Text(shiftEnd == null ? 'Shift ends' : 'Ends ${shiftEnd!.format(context)}'),
+              )),
+            ]),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: payTiming,
+              decoration: const InputDecoration(labelText: 'Pay timing'),
+              items: [
+                if (widget.job.payTiming == null)
+                  const DropdownMenuItem(value: '', child: Text('Not set yet')),
+                const DropdownMenuItem(value: 'end_of_shift', child: Text('At end of shift')),
+                const DropdownMenuItem(value: 'daily', child: Text('Daily')),
+                const DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
+                const DropdownMenuItem(value: 'monthly', child: Text('Monthly')),
+                const DropdownMenuItem(value: 'on_completion', child: Text('On completion')),
+              ],
+              onChanged: (v) => setState(() => payTiming = v ?? payTiming),
+            ),
+            if (widget.job.shiftStartTime == null || widget.job.payTiming == null) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Add the shift time and pay timing so workers know when '
+                'they work and when they are paid. Leave them blank only '
+                'if you are not ready to set them yet.',
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: area,
