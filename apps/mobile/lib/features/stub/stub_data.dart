@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Shared presentation for the remaining honest stubs (messages and
-/// earnings have no backend yet) and for real screens' empty, loading
-/// and error states. Saved jobs, notifications, outcomes/ratings,
-/// employer edit/repost and account deletion are wired to the API;
-/// nothing in this file holds sample data any more.
+/// Shared presentation for real screens' empty, loading and error
+/// states. Messages, earnings, saved jobs, notifications,
+/// outcomes/ratings, employer edit/repost and account deletion are
+/// wired to the API; nothing in this file holds sample data.
 
 const stubBanner = 'Sample data — this part is not connected yet.';
 

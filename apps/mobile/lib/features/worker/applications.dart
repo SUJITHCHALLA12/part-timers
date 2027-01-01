@@ -51,6 +51,7 @@ class WorkerApplication {
   bool get canWithdraw => status == 'applied' || status == 'shortlisted';
   bool get canRespondToOffer => status == 'offered';
   bool get canRevealContact => status == 'hired';
+  bool get canMessage => status == 'hired' || status == 'completed';
   bool get canComplete => status == 'hired';
   bool get canRate => status == 'completed';
 
