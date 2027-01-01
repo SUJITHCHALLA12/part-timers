@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../services/push_client.dart';
 import '../auth/session.dart';
 import '../stub/stub_data.dart';
 import 'notifications.dart';
@@ -100,17 +101,19 @@ class NotificationsScreen extends ConsumerWidget {
                       action: 'Try again',
                       onAction: () => ref.invalidate(notificationsProvider),
                     ),
-                    data: (list) => list.isEmpty
-                        ? const StateBlock(
-                            icon: Icons.notifications_outlined,
-                            title: 'No notifications yet',
-                            text: 'Application updates, offers and hires '
-                                'will appear here.',
-                          )
-                        : ListView(
+                    data: (list) => ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.all(16),
                             children: [
+                              const PushOptInCard(),
+                              const SizedBox(height: 8),
+                              if (list.isEmpty)
+                                const StateBlock(
+                                  icon: Icons.notifications_outlined,
+                                  title: 'No notifications yet',
+                                  text: 'Application updates, offers '
+                                      'and hires will appear here.',
+                                ),
                               for (final n in list)
                                 Card(
                                   child: ListTile(

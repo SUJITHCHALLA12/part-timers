@@ -11,9 +11,17 @@ import 'features/onboarding/start_gate.dart';
 import 'features/payments/screens.dart';
 import 'features/profiles/screens.dart';
 import 'features/worker/screens.dart';
+import 'services/push_client.dart';
 import 'theme.dart';
 
-void main() => runApp(const PartTimersApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const PartTimersApp());
+  // Route taps on delivered pushes; no-op until Firebase is
+  // configured for this build. Permission is never asked here.
+  registerPushSyncHook();
+  PushClient().handleOpened((route) => _router.go(route));
+}
 
 class PartTimersApp extends StatelessWidget {
   const PartTimersApp({super.key});
