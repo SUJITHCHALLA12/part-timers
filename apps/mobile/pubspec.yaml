@@ -1,7 +1,7 @@
 name: part_timers_mobile
 description: Part-Timers mobile app (Flutter) for part-time workers and employers in India.
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.2.1+3
 environment:
   sdk: '>=3.3.0 <4.0.0'
   flutter: '>=3.19.0'
@@ -24,6 +24,3 @@ dev_dependencies:
   flutter_lints: ^3.0.0
 flutter:
   uses-material-design: true
-
-# Location toggle: switch UI, consent-first.
-# retrigger
