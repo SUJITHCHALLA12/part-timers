@@ -49,6 +49,8 @@ import { PgDeviceTokensRepository, type DeviceTokensRepository } from "./modules
 import { pushRouter } from "./modules/push/push.routes";
 import { PgConnectsRepository, type ConnectsRepository } from "./modules/connects/repository";
 import { connectsRouter } from "./modules/connects/routes";
+import { createPushTransport } from "./modules/push/push.sender";
+import { PushNotifier } from "./modules/push/push.service";
 
 export interface AppDeps {
   authRepository?: AuthRepository;
@@ -71,6 +73,7 @@ export interface AppDeps {
   certificatesRepository?: CertificatesRepository;
   deviceTokensRepository?: DeviceTokensRepository;
   connectsRepository?: ConnectsRepository;
+  pushNotifier?: PushNotifier;
 }
 
 export function createApp(config: Config, jobsRepository?: JobsRepository, deps: AppDeps = {}): Express {
@@ -149,8 +152,21 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgProfilesV1Repository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", profilesV1Router(profilesV1Repository, jwtSecret ?? ""));
+  const deviceTokensRepository = deps.deviceTokensRepository ?? (config.databaseUrl
+    ? new PgDeviceTokensRepository(
+        getPool(config.databaseUrl, config.databaseUrlFallback),
+        config.deviceTokenEncryptionKey)
+    : undefined);
+  // Push attempts enqueue after notification commits; without FCM
+  // credentials the transport is a no-op and nothing is sent.
+  const pushNotifier = deps.pushNotifier ?? (deviceTokensRepository
+    ? new PushNotifier(
+        deviceTokensRepository, createPushTransport(config.fcm))
+    : undefined);
   const applicationsRepository = deps.applicationsRepository ?? (config.databaseUrl
-    ? new PgApplicationsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    ? new PgApplicationsRepository(
+        getPool(config.databaseUrl, config.databaseUrlFallback),
+        pushNotifier)
     : undefined);
   app.use("/api/v1", applicationsRouter(applicationsRepository, jwtSecret ?? ""));
   const notificationsRepository = deps.notificationsRepository ?? (config.databaseUrl
@@ -158,7 +174,9 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     : undefined);
   app.use("/api/v1", notificationsRouter(notificationsRepository, jwtSecret ?? ""));
   const messagingRepository = deps.messagingRepository ?? (config.databaseUrl
-    ? new PgMessagingRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    ? new PgMessagingRepository(
+        getPool(config.databaseUrl, config.databaseUrlFallback),
+        pushNotifier)
     : undefined);
   app.use("/api/v1", messagingRouter(messagingRepository, jwtSecret ?? ""));
   const employerJobsRepository = deps.employerJobsRepository ?? (config.databaseUrl
@@ -189,11 +207,6 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     ? new PgCertificatesRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
   app.use("/api/v1", certificatesRouter(certificatesRepository, jwtSecret ?? ""));
-  const deviceTokensRepository = deps.deviceTokensRepository ?? (config.databaseUrl
-    ? new PgDeviceTokensRepository(
-        getPool(config.databaseUrl, config.databaseUrlFallback),
-        config.deviceTokenEncryptionKey)
-    : undefined);
   app.use("/api/v1", pushRouter(deviceTokensRepository, jwtSecret ?? ""));
   const connectsRepository = deps.connectsRepository ?? (config.databaseUrl
     ? new PgConnectsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))

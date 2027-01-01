@@ -16,6 +16,7 @@ import PaymentDetails from './Payments.jsx';
 import { Earnings, MessageButton, Messages } from './MessagesEarnings.jsx';
 import LocationToggle from './LocationToggle.jsx';
 import Connects from './Connects.jsx';
+import Security from './Security.jsx';
 import { WorkKinds } from './LandingSections.jsx';
 
 export const payLabel = (paise, period) =>
@@ -572,13 +573,13 @@ const WORKER_TABS = [
   ['connects', 'Connects & coins'], ['saved', 'Saved'],
   ['messages', 'Messages'], ['earnings', 'Earnings'],
   ['notifications', 'Notifications'], ['profile', 'My profile'],
-  ['payments', 'Payment details'],
+  ['payments', 'Payment details'], ['security', 'Sign-in security'],
 ];
 const CLIENT_TABS = [
   ['post', 'Post a job'], ['applicants', 'Select applicants'],
   ['incoming-connects', 'Incoming Connects'], ['messages', 'Messages'],
   ['notifications', 'Notifications'], ['profile', 'My profile'],
-  ['payments', 'Payment details'],
+  ['payments', 'Payment details'], ['security', 'Sign-in security'],
 ];
 const homeTab = (mode) => (mode === 'client' ? 'post' : 'jobs');
 const storedMode = () => {
@@ -677,6 +678,8 @@ export default function Dashboard({ user, setUser, initialTab }) {
                           ? <Earnings />
                           : activeTab === 'payments'
                             ? <PaymentDetails />
+                            : activeTab === 'security'
+                              ? <Security />
                             : (<>
                                 <MyProfile onOpenPayments={() => setTab('payments')} />
                                 <DeleteAccount onDeleted={() => setUser(null)} />
@@ -685,7 +688,7 @@ export default function Dashboard({ user, setUser, initialTab }) {
         <p>{mode === 'client'
           ? 'Payments are coming soon — you can save payment details now. Fees are being finalised; nothing is charged here yet.'
           : 'Payments are coming soon — you can save payment details now. Earnings shown are expected amounts, not payouts.'}
-          {' '}Notifications here are in-app only; no push notifications yet.</p>
+          {' '}Push notifications are opt-in from the Notifications tab.</p>
       </div>
     </section>
   );
