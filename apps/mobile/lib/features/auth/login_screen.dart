@@ -16,7 +16,8 @@ abstract class _S {
 
 /// Pops with true on success so the caller can resume what the user was doing.
 class OtpLoginScreen extends ConsumerStatefulWidget {
-  const OtpLoginScreen({super.key});
+  const OtpLoginScreen({super.key, this.initialMode});
+  final String? initialMode;
   @override
   ConsumerState<OtpLoginScreen> createState() => _State();
 }
@@ -25,9 +26,16 @@ class _State extends ConsumerState<OtpLoginScreen> {
   final phone = TextEditingController(), code = TextEditingController();
   final mfaCode = TextEditingController();
   String? sentTo, error, mfaToken;
+  String mode = 'worker';
   bool busy = false;
   int cooldown = 0;
   Timer? timer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialMode == 'client') mode = 'client';
+  }
 
   @override
   void dispose() {
@@ -74,10 +82,24 @@ class _State extends ConsumerState<OtpLoginScreen> {
     });
   }
 
-  void _done() {
+  Future<void> _done() async {
     if (!mounted) return;
-    // Deep-linked sign-in has nothing to pop to: go home instead.
-    if (context.canPop()) {
+    final session = ref.read(sessionProvider.notifier);
+    try {
+      await session.ensureMode(mode);
+      final onboarding = await session.fetchOnboarding();
+      if (!mounted) return;
+      if (onboarding['next_step'] != 'done') {
+        context.go('/onboarding?as=$mode');
+        return;
+      }
+    } catch (_) {
+      // Never trap a signed-in user on a failed check.
+      if (!mounted) return;
+    }
+    if (mode == 'client') {
+      context.go('/client');
+    } else if (context.canPop()) {
       context.pop(true);
     } else {
       context.go('/');
@@ -85,12 +107,12 @@ class _State extends ConsumerState<OtpLoginScreen> {
   }
 
   // OTP and passkey sign-in both land here when two-step is on.
-  void _finish(String? token) {
+  Future<void> _finish(String? token) async {
     if (!mounted) return;
     if (token != null) {
       setState(() => mfaToken = token);
     } else {
-      _done();
+      await _done();
     }
   }
 
@@ -100,12 +122,12 @@ class _State extends ConsumerState<OtpLoginScreen> {
       return;
     }
     await run(() async {
-      _finish(await ref.read(sessionProvider.notifier).verify(sentTo!, code.text));
+      await _finish(await ref.read(sessionProvider.notifier).verify(sentTo!, code.text));
     });
   }
 
   Future<void> passkey() => run(() async {
-        _finish(await signInWithPasskey(ref));
+        await _finish(await signInWithPasskey(ref));
       });
 
   Future<void> verifyMfa() async {
@@ -118,7 +140,7 @@ class _State extends ConsumerState<OtpLoginScreen> {
       await ref
           .read(sessionProvider.notifier)
           .verifyTotp(mfaToken!, mfaCode.text.trim());
-      _done();
+      await _done();
     });
   }
 
@@ -144,7 +166,7 @@ class _State extends ConsumerState<OtpLoginScreen> {
         _backToPhone();
       },
       child: Scaffold(
-      appBar: AppBar(title: const Text(_S.title)),
+      appBar: AppBar(title: Text(mode == 'client' ? 'Log in as a client' : 'Log in as a worker')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (mfa)
           const Text('Two-step verification is on for this account. '
@@ -192,6 +214,19 @@ class _State extends ConsumerState<OtpLoginScreen> {
           ),
           const SizedBox(height: 8),
           const Text('Uses your screen lock or fingerprint. No OTP needed.'),
+          const SizedBox(height: 8),
+          Center(
+            child: TextButton(
+              key: ValueKey(mode == 'worker' ? 'login-as-client' : 'login-as-worker'),
+              onPressed: busy
+                  ? null
+                  : () => setState(
+                      () => mode = mode == 'worker' ? 'client' : 'worker'),
+              child: Text(mode == 'worker'
+                  ? 'Log in as a client'
+                  : 'Log in as a worker'),
+            ),
+          ),
         ],
         if (busy) ...const [SizedBox(height: 16), LinearProgressIndicator(), SizedBox(height: 8), Text(_S.wait)],
         if (mfa)

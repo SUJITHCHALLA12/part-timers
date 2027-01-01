@@ -74,3 +74,41 @@ export function createOtpSender(config: Config): OtpSender | null {
   if (config.nodeEnv === "production") return null;
   return new ConsoleOtpSender();
 }
+
+/** Gmail verification sender via Resend; fail-closed when unconfigured. */
+export class ResendEmailOtpSender {
+  constructor(private config: Config, private fetchFn: typeof fetch = fetch) {}
+  async send(email: string, code: string): Promise<void> {
+    const cfg = this.config.emailOtp;
+    if (!cfg) throw new Error("Email OTP is not configured");
+    const res = await this.fetchFn("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from: cfg.from,
+        to: [email],
+        subject: "Your Part-Timers verification code",
+        text: `Your Part-Timers verification code is ${code}. It expires in 5 minutes.`
+      })
+    });
+    if (!res.ok) throw new Error(`Email provider error ${res.status}`);
+  }
+}
+
+export class ConsoleEmailOtpSender {
+  async send(email: string, code: string): Promise<void> {
+    const masked = email.replace(/^(.).*(@gmail\.com)$/, "$1***$2");
+    console.log(JSON.stringify({
+      level: "info", msg: "dev email otp (console sender)", email: masked, code
+    }));
+  }
+}
+
+export function createEmailOtpSender(config: Config) {
+  if (config.emailOtp) return new ResendEmailOtpSender(config);
+  if (config.nodeEnv === "production") return null;
+  return new ConsoleEmailOtpSender();
+}

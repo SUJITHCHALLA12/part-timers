@@ -17,7 +17,7 @@ export function Hero({ query, setQuery, area, setArea, areas, onSearch, location
   return (
     <section className="hero">
       <h1>Find part-time work near you</h1>
-      <p>Browse open jobs from local employers — clear pay, area and timings. No sign-in needed, and no fees charged to workers.</p>
+      <p>Browse open jobs from local employers — clear pay, area and timings.</p>
       <form className="searchbar" onSubmit={(e) => { e.preventDefault(); onSearch(); }}>
         <input type="search" aria-label="Job or skill" placeholder="Job or skill — e.g. shop helper"
           value={query} onChange={(e) => setQuery(e.target.value)} />

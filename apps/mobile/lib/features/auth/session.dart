@@ -194,6 +194,36 @@ class Session extends AsyncNotifier<User?> {
     }
   }
 
+  /// Login-as intent: one account, never downgrade the other side.
+  Future<void> ensureMode(String mode) async {
+    final role = state.valueOrNull?.role;
+    final needsBoth = (mode == 'client' && role == 'worker') ||
+        (mode == 'worker' &&
+            (role == 'employer' || role == 'client'));
+    if (!needsBoth) return;
+    await patchAuthed('/api/v1/profile/me', data: {'role': 'both'});
+    await refreshSession();
+  }
+
+  Future<Map> fetchOnboarding() async =>
+      ((await getAuthed('/api/v1/auth/onboarding')).data as Map)['data'] as Map;
+
+  Future<Map> saveOnboardingProfile(Map<String, Object?> body) async =>
+      ((await putAuthed('/api/v1/auth/onboarding/profile', data: body)).data
+          as Map)['data'] as Map;
+
+  Future<void> requestEmailOtp(String email) =>
+      postAuthed('/api/v1/auth/onboarding/email/request',
+          data: {'email': email});
+
+  Future<Map> verifyEmailOtp(String email, String code) async =>
+      ((await postAuthed('/api/v1/auth/onboarding/email/verify',
+              data: {'email': email, 'code': code}))
+          .data as Map)['data'] as Map;
+
+  Future<void> completeTour() =>
+      postAuthed('/api/v1/auth/onboarding/tour/complete', data: {});
+
   /// Force a token rotation, e.g. after a role change so the new access
   /// token carries the updated role claim.
   Future<bool> refreshSession() => _refreshOnce();
