@@ -319,6 +319,19 @@ export const redeemReferralCode = (code) =>
 /** Exchange referral coins for Connects. The rate is decided by the API. */
 export const exchangeCoins = (coins) =>
   postJson('/api/v1/me/coins/exchange', { coins: Number(coins) });
+/** Coin purchasing plans + whether buying is set up yet. */
+export const fetchCoinPlans = async () =>
+  unwrap(await authed('/api/v1/me/coins/plans'));
+/**
+ * Start a coin purchase. Creates a pending order only — coins are
+ * credited by the server after the payment provider confirms.
+ * Rejects with the API message when purchases are not set up (503).
+ */
+export const purchaseCoins = (planId) => postJson('/api/v1/me/coins/purchase', {
+  plan_id: planId,
+  idempotency_key: globalThis.crypto?.randomUUID?.()
+    ?? `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+});
 /** Clients a worker can send a Connect to. */
 export const fetchClients = async () => {
   const data = unwrap(await authed('/api/v1/clients'));

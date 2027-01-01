@@ -88,7 +88,14 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
   app.use(cors({
     origin: config.corsOrigins.length > 0 ? config.corsOrigins : false
   }));
-  app.use(express.json({ limit: "20kb" }));
+  app.use(express.json({
+    limit: "20kb",
+    // Keep the exact bytes so signed webhooks (coin purchases) can
+    // verify their HMAC over what was actually sent.
+    verify: (req, _res, buf) => {
+      (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+    }
+  }));
   app.use(requestContext);
   app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 
@@ -220,7 +227,8 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
   const connectsRepository = deps.connectsRepository ?? (config.databaseUrl
     ? new PgConnectsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
     : undefined);
-  app.use("/api/v1", connectsRouter(connectsRepository, jwtSecret ?? ""));
+  app.use("/api/v1", connectsRouter(
+    connectsRepository, jwtSecret ?? "", config.coinPayment));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;

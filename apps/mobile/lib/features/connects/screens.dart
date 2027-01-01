@@ -63,6 +63,7 @@ class ConnectsScreen extends ConsumerWidget {
                         const SizedBox(height: 8),
                         _ReferralCard(summary: data),
                         _ExchangeCard(summary: data),
+                        const _CoinPlansCard(),
                         const _SectionTitle('My connects'),
                         if (data == null || data.connects.isEmpty)
                           const Card(
@@ -376,6 +377,108 @@ class _ExchangeCardState extends ConsumerState<_ExchangeCard> {
           FilledButton(
             onPressed: _busy ? null : _exchange,
             child: Text(_busy ? 'Exchanging...' : 'Exchange coins'),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Buy coins. Plans/prices are server-owned; when payments are not
+/// set up yet, buying stays disabled with an honest note — no fake
+/// checkout, coins only ever credited after confirmed payment.
+class _CoinPlansCard extends ConsumerStatefulWidget {
+  const _CoinPlansCard();
+  @override
+  ConsumerState<_CoinPlansCard> createState() => _CoinPlansCardState();
+}
+
+class _CoinPlansCardState extends ConsumerState<_CoinPlansCard> {
+  String _busy = '';
+
+  Future<void> _buy(CoinPlan plan) async {
+    setState(() => _busy = plan.id);
+    try {
+      await purchaseCoins(ref, plan.id);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Order created. Complete payment with the '
+                'provider — coins are added only after payment is '
+                'confirmed.')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final plans = ref.watch(coinPlansProvider);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Buy coins',
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          const Text('Top up coins, then exchange them for connects '
+              '(10 coins = 1 connect). Coins are in-app credits and '
+              'cannot be withdrawn as cash.'),
+          const SizedBox(height: 12),
+          plans.when(
+            loading: () => const ListTile(
+              leading: CircularProgressIndicator(),
+              title: Text('Loading coin plans...'),
+            ),
+            error: (error, _) => ListTile(
+              leading: const Icon(Icons.cloud_off_outlined),
+              title: const Text('Could not load coin plans'),
+              subtitle: Text(errorText(error)),
+              trailing: TextButton(
+                onPressed: () => ref.invalidate(coinPlansProvider),
+                child: const Text('Try again'),
+              ),
+            ),
+            data: (data) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!data.purchaseEnabled) ...[
+                  const Text('Coin purchases are coming soon — '
+                      'payments are not set up yet. You can still earn '
+                      'coins by referring friends above.'),
+                  const SizedBox(height: 12),
+                ],
+                if (data.plans.isEmpty)
+                  const Text('No coin plans right now.')
+                else
+                  for (final plan in data.plans)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.toll_outlined),
+                      title: Text(
+                          '${plan.name}${plan.popular ? ' · Popular' : ''}'),
+                      subtitle: Text('${plan.totalCoins} coins'
+                          '${plan.bonusCoins > 0 ? ' (incl. ${plan.bonusCoins} bonus)' : ''}'
+                          ' · enough for ${plan.connectsValue} connects'),
+                      trailing: FilledButton(
+                        onPressed: !data.purchaseEnabled ||
+                                _busy == plan.id
+                            ? null
+                            : () => _buy(plan),
+                        child: Text(_busy == plan.id
+                            ? 'Starting...'
+                            : data.purchaseEnabled
+                                ? plan.priceLabel
+                                : 'Soon'),
+                      ),
+                    ),
+              ],
+            ),
           ),
         ]),
       ),

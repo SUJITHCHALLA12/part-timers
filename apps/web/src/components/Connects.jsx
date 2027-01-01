@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  createConnect, exchangeCoins, fetchClients, fetchMyConnects,
-  redeemReferralCode, setConnectStatus,
+  createConnect, exchangeCoins, fetchClients, fetchCoinPlans,
+  fetchMyConnects, purchaseCoins, redeemReferralCode, setConnectStatus,
 } from '../api.js';
 
 /**
@@ -251,6 +251,83 @@ function ReferralCoins({ summary, onChanged, setNotice }) {
   </>);
 }
 
+export function parseCoinPlans(raw) {
+  const d = raw?.data ?? raw ?? {};
+  return {
+    plans: list(d.plans),
+    purchaseEnabled: Boolean(d.purchase_enabled),
+    provider: str(d.provider),
+  };
+}
+
+const rupees = (paise) => {
+  const v = Number(paise) / 100;
+  return Number.isInteger(v) ? `₹${v}` : `₹${v.toFixed(2)}`;
+};
+
+/**
+ * Buy coins. Plans and prices come from the API. When purchases are
+ * not set up yet the Buy buttons stay disabled with an honest note —
+ * no fake checkout, and coins are only ever credited by the server
+ * after a confirmed payment.
+ */
+function CoinPlans({ setNotice }) {
+  const plansState = useLoad(fetchCoinPlans);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  async function buy(plan) {
+    setBusy(plan.id); setError('');
+    try {
+      const res = await purchaseCoins(plan.id);
+      setNotice(str(res?.message)
+        || 'Order created. Complete payment with the provider — '
+          + 'coins are added only after payment is confirmed.');
+    } catch (e) { setError(e.message); }
+    finally { setBusy(''); }
+  }
+
+  return (<>
+    <h2>Buy coins</h2>
+    <p>Top up coins, then exchange them for Connects
+      (10 coins = 1 Connect). Coins are in-app credits and cannot be
+      withdrawn as cash.</p>
+    {error && <div className="card" role="alert">{error}</div>}
+    <LoadState state={plansState}>
+      {(raw) => {
+        const { plans, purchaseEnabled } = parseCoinPlans(raw);
+        if (!plans.length) return (
+          <div className="card"><p>No coin plans right now.</p></div>);
+        return (<>
+          {!purchaseEnabled && (
+            <div className="card" role="status">
+              Coin purchases are coming soon — payments are not set up
+              yet. You can still earn coins by referring friends above.
+            </div>)}
+          <div className="grid" aria-label="Coin plans">
+            {plans.map((plan) => (
+              <article className="card" key={plan.id}>
+                <h3>{plan.name}{plan.popular ? ' · Popular' : ''}</h3>
+                <p><strong>{plan.total_coins} coins</strong>
+                  {plan.bonus_coins > 0
+                    && <> ({plan.coins} + {plan.bonus_coins} bonus)</>}</p>
+                <p>Enough for {plan.connects_value} Connects</p>
+                <p><strong>{rupees(plan.price_paise)}</strong></p>
+                <button className="cta"
+                  disabled={!purchaseEnabled || busy === plan.id}
+                  onClick={() => buy(plan)}>
+                  {busy === plan.id ? 'Starting…'
+                    : purchaseEnabled ? `Buy ${plan.name}`
+                      : 'Coming soon'}
+                </button>
+              </article>))}
+          </div>
+        </>);
+      }}
+    </LoadState>
+  </>);
+}
+
 function BrowseClients({ outgoing, onChanged, setNotice }) {
   const clients = useLoad(fetchClients);
   const [query, setQuery] = useState('');
@@ -347,6 +424,7 @@ export default function Connects({ mode = 'worker' }) {
             {isWorker && (
               <ReferralCoins summary={summary} setNotice={setNotice}
                 onChanged={summaryState.reload} />)}
+            {isWorker && <CoinPlans setNotice={setNotice} />}
             {!isWorker && summary.balance != null && (
               <div className="card"><strong>{summary.balance}</strong> Connects available</div>)}
             {(summary.incoming.length > 0 || !isWorker) && (<>

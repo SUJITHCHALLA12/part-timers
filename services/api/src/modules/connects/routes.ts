@@ -1,4 +1,7 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { Router } from "express";
+import type { CoinPaymentConfig } from "../../config";
+import { COIN_PLANS, findCoinPlan } from "./plans";
 import { z } from "zod";
 import { ApiError } from "../../errors";
 import { requireAuth, requireRole } from "../auth/auth.middleware";
@@ -24,6 +27,22 @@ const exchangeBody = z
   })
   .strict()
   .refine((b) => b.connects !== undefined || b.coins !== undefined);
+
+const purchaseBody = z
+  .object({
+    plan_id: z.string().trim().min(1).max(40),
+    idempotency_key: z.string().trim().min(8).max(80)
+  })
+  .strict();
+
+const webhookBody = z
+  .object({
+    order_id: z.string().uuid(),
+    payment_id: z.string().trim().min(1).max(120),
+    status: z.string().trim().min(1).max(40),
+    amount_paise: z.number().int().min(1)
+  })
+  .strict();
 
 const clientParams = z.object({ clientId: z.string().uuid() });
 const requestParams = z.object({ requestId: z.string().uuid() });
@@ -52,7 +71,8 @@ const clientsQuery = z
  */
 export function connectsRouter(
   repository: ConnectsRepository | undefined,
-  jwtSecret: string
+  jwtSecret: string,
+  coinPayment?: CoinPaymentConfig
 ): Router {
   const router = Router();
   const auth = requireAuth(jwtSecret);
@@ -91,6 +111,93 @@ export function connectsRouter(
       res.json({
         data: await repo().exchangeCoins(req.auth!.userId, body.connects ?? Math.floor((body.coins ?? 0) / 10))
       });
+    } catch (error) { next(error); }
+  });
+
+  // Coin purchasing plans. Prices are server-owned; purchase_enabled
+  // is false until a payment provider is configured, and the UI must
+  // say so honestly instead of offering a checkout that cannot work.
+  router.get("/me/coins/plans", auth, async (_req, res, next) => {
+    try {
+      res.json({
+        data: {
+          plans: COIN_PLANS,
+          coins_per_connect: 10,
+          purchase_enabled: Boolean(coinPayment),
+          provider: coinPayment?.provider ?? null
+        }
+      });
+    } catch (error) { next(error); }
+  });
+
+  // Start a purchase: creates a PENDING order only. No coins are
+  // credited here; crediting happens in the signed webhook below
+  // after the provider confirms payment. Unconfigured = 503.
+  router.post("/me/coins/purchase", auth, async (req, res, next) => {
+    try {
+      if (!coinPayment) {
+        throw new ApiError(
+          503, "COIN_PURCHASE_UNAVAILABLE",
+          "Coin purchases are not set up yet. " +
+            "You can still earn coins by referring friends.");
+      }
+      const body = purchaseBody.parse(req.body ?? {});
+      const plan = findCoinPlan(body.plan_id);
+      if (!plan) {
+        throw new ApiError(404, "COIN_PLAN_NOT_FOUND", "That coin plan was not found");
+      }
+      const purchase = await repo().createCoinPurchase(
+        req.auth!.userId, plan, coinPayment.provider, body.idempotency_key);
+      res.status(201).json({
+        data: {
+          purchase,
+          checkout: {
+            provider: coinPayment.provider,
+            key_id: coinPayment.keyId,
+            order_id: purchase.id,
+            amount_paise: purchase.amount_paise,
+            currency: purchase.currency,
+            coins: purchase.coins
+          },
+          message: "Complete payment with the provider. " +
+            "Coins are added only after payment is confirmed."
+        }
+      });
+    } catch (error) { next(error); }
+  });
+
+  // Provider webhook: HMAC-SHA256 over the raw body, header
+  // x-coin-payment-signature (hex). This is the ONLY path that
+  // credits purchased coins, and replaying it credits once.
+  router.post("/coins/purchase/webhook", async (req, res, next) => {
+    try {
+      if (!coinPayment) {
+        throw new ApiError(
+          503, "COIN_PURCHASE_UNAVAILABLE",
+          "Coin purchases are not set up yet");
+      }
+      const raw = (req as typeof req & { rawBody?: Buffer }).rawBody;
+      const signature = String(
+        req.header("x-coin-payment-signature") ?? "");
+      const expected = raw
+        ? createHmac("sha256", coinPayment.webhookSecret)
+            .update(raw).digest("hex")
+        : "";
+      const given = Buffer.from(signature);
+      const wanted = Buffer.from(expected);
+      if (!raw || given.length !== wanted.length ||
+          !timingSafeEqual(given, wanted)) {
+        throw new ApiError(
+          401, "WEBHOOK_SIGNATURE_INVALID", "Invalid webhook signature");
+      }
+      const body = webhookBody.parse(req.body ?? {});
+      if (body.status !== "paid") {
+        res.json({ data: { ignored: true, status: body.status } });
+        return;
+      }
+      const result = await repo().confirmCoinPurchase(
+        body.order_id, body.payment_id, body.amount_paise);
+      res.json({ data: result });
     } catch (error) { next(error); }
   });
 

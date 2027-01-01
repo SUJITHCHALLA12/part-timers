@@ -31,6 +31,11 @@ const envSchema = z.object({
   FCM_SERVICE_ACCOUNT_EMAIL: z.string().min(1).optional(),
   FCM_PRIVATE_KEY: z.string().min(1).optional(),
   PAYMENT_HASH_SECRET: z.string().min(32).optional(),
+  // Coin purchases: all three or none. A partial set leaves buying
+  // disabled (503), never half-on and never a fake checkout.
+  COIN_PAYMENT_PROVIDER: z.string().min(1).optional(),
+  COIN_PAYMENT_KEY_ID: z.string().min(1).optional(),
+  COIN_PAYMENT_WEBHOOK_SECRET: z.string().min(16).optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(3).optional()
 }).superRefine((env, ctx) => {
@@ -62,6 +67,14 @@ export interface FcmSenderConfig {
   privateKey: string;
 }
 
+export interface CoinPaymentConfig {
+  provider: string;
+  /** Public checkout key id (safe to send to clients). */
+  keyId: string;
+  /** Webhook HMAC secret. Server-only, never sent to clients. */
+  webhookSecret: string;
+}
+
 export interface Config {
   nodeEnv: "development" | "test" | "production";
   port: number;
@@ -76,6 +89,7 @@ export interface Config {
   fcm?: FcmSenderConfig;
   paymentHashSecret?: string;
   emailOtp?: { apiKey: string; from: string };
+  coinPayment?: CoinPaymentConfig;
   adminUserIds?: string[];
   trustProxy?: boolean;
   ipIntelUrl?: string;
@@ -118,6 +132,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         }
       : undefined,
     paymentHashSecret: parsed.data.PAYMENT_HASH_SECRET,
+    coinPayment: parsed.data.COIN_PAYMENT_PROVIDER &&
+      parsed.data.COIN_PAYMENT_KEY_ID &&
+      parsed.data.COIN_PAYMENT_WEBHOOK_SECRET
+      ? {
+          provider: parsed.data.COIN_PAYMENT_PROVIDER,
+          keyId: parsed.data.COIN_PAYMENT_KEY_ID,
+          webhookSecret: parsed.data.COIN_PAYMENT_WEBHOOK_SECRET
+        }
+      : undefined,
     emailOtp: parsed.data.RESEND_API_KEY && parsed.data.EMAIL_FROM
       ? { apiKey: parsed.data.RESEND_API_KEY, from: parsed.data.EMAIL_FROM }
       : undefined,
@@ -137,6 +160,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
 export function isWhatsAppConfigured(config: Config): boolean {
   return Boolean(config.whatsapp?.accessToken && config.whatsapp?.phoneNumberId);
+}
+
+export function isCoinPaymentConfigured(config: Config): boolean {
+  return Boolean(config.coinPayment);
 }
 
 export function isWebAuthnConfigured(config: Config): boolean {

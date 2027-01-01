@@ -105,4 +105,26 @@ void main() {
           'c9');
     });
   });
+
+  group('coin plans', () {
+    test('parses plans and disabled purchase state', () {
+      final plans = parseCoinPlans({
+        'data': {
+          'purchase_enabled': false,
+          'plans': [
+            {
+              'id': 'plus', 'name': 'Plus', 'total_coins': 330,
+              'bonus_coins': 30, 'price_paise': 12900,
+              'connects_value': 33, 'popular': true,
+            },
+          ],
+        },
+      });
+      expect(plans.purchaseEnabled, isFalse);
+      expect(plans.plans.single.totalCoins, 330);
+      expect(plans.plans.single.priceLabel, '₹129');
+      expect(coinPurchaseBody('plus', 'key-1'),
+          {'plan_id': 'plus', 'idempotency_key': 'key-1'});
+    });
+  });
 }
