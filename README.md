@@ -1,11 +1,40 @@
-# Part-Timers
+# Part-Timers (part-timers)
 
 <p align="center"><img src="assets/logo.svg" alt="Part-Timers logo" width="160" /></p>
 
-**Part-Timers is a location-first platform for part-time jobs in India.**
-Workers find nearby part-time work that fits their schedule; clients
-(individuals and local businesses) post jobs and select from applicants
-close enough to actually turn up.
+**Part-Timers is a location-first platform for part-time jobs in India.** It connects people looking for flexible, nearby part-time work with individuals and businesses who need reliable help close to them.
+
+The idea is simple: a job should be easy to reach. Workers see opportunities near their location, and employers find people who can actually turn up — without long commutes, middlemen, or endless searching.
+
+## Who it is for
+
+### Workers
+
+- Students, homemakers, and anyone looking for flexible part-time income
+- Find part-time jobs near your location and choose work that fits your schedule
+- Build a track record with ratings and completed jobs
+
+### Employers
+
+- Individuals and local businesses (shops, cafés, offices, events, households, and more)
+- Post a part-time job and reach workers nearby
+- Hire skilled, reliable people quickly for short shifts and recurring help
+
+## How Part-Timers is different from Upwork and Fiverr
+
+Upwork and Fiverr are built for remote, online freelance work — global, screen-based gigs where location does not matter.
+
+Part-Timers is built for the opposite:
+
+| | Upwork / Fiverr | Part-Timers |
+| --- | --- | --- |
+| Work type | Remote, online freelance gigs | In-person, part-time jobs |
+| Location | Global; location is irrelevant | Location-first; nearby jobs in India |
+| Workers | Freelancers selling digital services | Local part-time workers |
+| Employers | Clients hiring online | Individuals and local businesses |
+| Matching | Search, bids, and portfolios | Proximity, availability, and reliability |
+
+In short: if the job needs a person to physically be there, Part-Timers is the platform for it.
 
 - **Live site:** https://part-timers.vercel.app
 - **Android APK (0.2.1+3):** https://github.com/SUJITHCHALLA12/part-timers/releases/download/v0.1.0/part-timers-v0.1.0.apk
@@ -61,14 +90,6 @@ posting, applicants and incoming Connects. The login page offers
 Sign-in options: WhatsApp OTP (primary), passkeys and TOTP authenticator
 apps where configured. Push notifications are consent-first and stay
 honestly "not set up yet" until transport keys are configured.
-
-## How Part-Timers is different from Upwork and Fiverr
-
-Upwork and Fiverr are built for remote, online freelance work — global,
-screen-based gigs where location does not matter. Part-Timers is built
-for the opposite: in-person, part-time jobs where proximity,
-availability and reliability decide the match. If the job needs a person
-to physically be there, Part-Timers is the platform for it.
 
 ## Roadmap
 
