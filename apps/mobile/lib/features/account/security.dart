@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,8 +79,10 @@ AuthenticateRequestType authenticateRequestFromOptions(Map options) {
 /// Friendly text for a cancelled / unavailable device ceremony.
 /// The server error (503 until owner env is set) wins when present.
 String passkeyErrorText(Object e) {
-  final server = errorText(e);
-  if (!server.startsWith('No connection')) return server;
+  // API/network failures keep their own message; only device-ceremony
+  // exceptions (not Dio) get passkey-specific text. Without this, an
+  // OTP or TOTP network error was misreported as a passkey failure.
+  if (e is DioException) return errorText(e);
   final text = '$e'.toLowerCase();
   if (text.contains('cancel')) {
     return 'The passkey prompt was cancelled. Try again, or sign in with WhatsApp OTP.';
@@ -126,8 +129,11 @@ class SecurityScreen extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<SecurityScreen> {
   bool loading = true;
-  List? passkeys; // null = endpoint unavailable (503, owner env unset)
+  bool loaded = false;
+  List? passkeys; // null = not loaded; see passkeysUnavailable for 503
+  bool passkeysUnavailable = false;
   Map? totp;
+  bool totpUnavailable = false;
   String? error;
   String? notice;
   String busy = '';
@@ -150,20 +156,38 @@ class _State extends ConsumerState<SecurityScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => loading = true);
+    // Refresh silently once loaded so one-time state (recovery codes)
+    // and notices stay on screen instead of flashing the loader.
+    if (!loaded) setState(() => loading = true);
     final session = ref.read(sessionProvider.notifier);
-    // Each fails closed independently until the owner sets server env.
+    // Each fails closed independently (503) until the owner sets the
+    // server env; a 503 means "not switched on yet", anything else is
+    // a load error and must not be reported as switched off.
+    String? loadError;
     try {
       passkeys = await session.fetchPasskeys();
-    } catch (_) {
+      passkeysUnavailable = false;
+    } catch (e) {
       passkeys = null;
+      passkeysUnavailable =
+          e is DioException && e.response?.statusCode == 503;
+      if (!passkeysUnavailable) loadError = errorText(e);
     }
     try {
       totp = await session.totpStatus();
-    } catch (_) {
+      totpUnavailable = false;
+    } catch (e) {
       totp = null;
+      totpUnavailable = e is DioException && e.response?.statusCode == 503;
+      if (!totpUnavailable) loadError ??= errorText(e);
     }
-    if (mounted) setState(() => loading = false);
+    if (mounted) {
+      setState(() {
+        loading = false;
+        loaded = true;
+        if (loadError != null) error = loadError;
+      });
+    }
   }
 
   Future<void> _run(String key, Future<void> Function() action) async {
@@ -253,8 +277,15 @@ class _State extends ConsumerState<SecurityScreen> {
               'instead of an OTP. WhatsApp OTP stays available for recovery.'),
           const SizedBox(height: 12),
           if (passkeys == null)
-            const Text('Passkey sign-in is not switched on yet. '
-                'WhatsApp OTP still works.')
+            passkeysUnavailable
+                ? const Text('Passkey sign-in is not switched on yet. '
+                    'WhatsApp OTP still works.')
+                : Row(children: [
+                    const Expanded(
+                        child: Text('Could not load your passkeys.')),
+                    TextButton(
+                        onPressed: _load, child: const Text('Retry')),
+                  ])
           else if (passkeys!.isEmpty)
             const Text('No passkeys yet. Add one on this device '
                 'to sign in faster.')
@@ -373,7 +404,14 @@ class _State extends ConsumerState<SecurityScreen> {
             const SizedBox(height: 12),
           ],
           if (totp == null)
-            const Text('Authenticator two-step is not switched on yet.')
+            totpUnavailable
+                ? const Text('Authenticator two-step is not switched on yet.')
+                : Row(children: [
+                    const Expanded(
+                        child: Text('Could not load two-step settings.')),
+                    TextButton(
+                        onPressed: _load, child: const Text('Retry')),
+                  ])
           else if (enabled) ...[
             Text('Two-step is on. '
                 '${totp!['recovery_codes_remaining']} recovery codes left.'),
