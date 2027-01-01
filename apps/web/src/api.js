@@ -235,3 +235,34 @@ export async function deleteAccount() {
   });
   clearSession();
 }
+
+/** Messaging opens only for a hired pair; the API enforces it. */
+export const fetchConversations = async () =>
+  (await authed('/api/v1/conversations')).data ?? [];
+export const openConversation = async (applicationId) =>
+  (await authed('/api/v1/conversations', {
+    method: 'POST', body: JSON.stringify({ application_id: applicationId }),
+  })).data;
+export const fetchMessages = async (conversationId, cursor) => {
+  const params = new URLSearchParams({ limit: '30' });
+  if (cursor) params.set('cursor', cursor);
+  return (await authed(
+    `/api/v1/conversations/${conversationId}/messages?${params}`)).data;
+};
+export const sendMessage = async (conversationId, body) =>
+  (await authed(`/api/v1/conversations/${conversationId}/messages`, {
+    method: 'POST', body: JSON.stringify({ body }),
+  })).data;
+export const markConversationRead = async (conversationId) =>
+  (await authed(`/api/v1/conversations/${conversationId}/read`, {
+    method: 'PATCH',
+  })).data;
+export const fetchConversationUnread = async () =>
+  (await authed('/api/v1/conversations/unread-count')).data?.unread ?? 0;
+
+/** Expected earnings only; amounts are integer paise. */
+export const fetchEarnings = async (cursor) => {
+  const params = new URLSearchParams({ limit: '20' });
+  if (cursor) params.set('cursor', cursor);
+  return (await authed(`/api/v1/me/earnings?${params}`)).data;
+};

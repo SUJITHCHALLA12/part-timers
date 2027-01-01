@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../account/messages_earnings.dart' show openChatForApplication;
 import '../account/notifications.dart';
 import '../applications/contact.dart';
 import '../applications/outcome.dart';
@@ -317,6 +318,15 @@ class ApplicationsScreen extends ConsumerWidget {
                                 ),
                                 icon: const Icon(Icons.call_outlined),
                                 label: const Text('Call / WhatsApp employer'),
+                              ),
+                            ],
+                            if (application.canMessage) ...[
+                              const SizedBox(height: 8),
+                              OutlinedButton.icon(
+                                onPressed: () => openChatForApplication(
+                                    context, ref, application.id),
+                                icon: const Icon(Icons.chat_outlined),
+                                label: const Text('Message employer'),
                               ),
                             ],
                             if (application.canComplete ||

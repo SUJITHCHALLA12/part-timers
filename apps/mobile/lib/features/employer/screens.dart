@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../account/messages_earnings.dart' show openChatForApplication;
 import '../applications/contact.dart';
 import '../applications/outcome.dart';
 import '../auth/session.dart';
@@ -1068,6 +1069,8 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
                         context.push('/applicant-profile/${applicant.id}');
                       } else if (value == 'contact') {
                         _revealContact(applicant);
+                      } else if (value == 'message') {
+                        openChatForApplication(context, ref, applicant.id);
                       } else {
                         _act(applicant, value);
                       }
@@ -1090,6 +1093,9 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
                       if (applicant.canRevealContact)
                         const PopupMenuItem(
                             value: 'contact', child: Text('Show contact')),
+                      if (applicant.canMessage)
+                        const PopupMenuItem(
+                            value: 'message', child: Text('Message')),
                     ],
                   ),
               ],

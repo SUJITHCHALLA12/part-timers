@@ -5,21 +5,7 @@ import '../auth/session.dart';
 import '../stub/stub_data.dart';
 import 'notifications.dart';
 
-/// Screen 13 — messages. Honest labelled stub, no backend yet.
-class MessagesScreen extends StatelessWidget {
-  const MessagesScreen({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Messages')),
-        body: const StateBlock(
-          icon: Icons.chat_outlined,
-          title: 'Messaging is not available yet',
-          text: 'When it arrives, you will chat here only with people you '
-              'have applied to or hired. Your phone number stays private '
-              'until a hire is confirmed.',
-        ),
-      );
-}
+export 'messages_earnings.dart' show EarningsScreen, MessagesScreen;
 
 /// Screen 14 — notifications from GET /api/v1/notifications. Tapping
 /// one marks it read (PATCH .../:id/read) and opens the relevant
@@ -154,21 +140,6 @@ class NotificationsScreen extends ConsumerWidget {
                 ),
     );
   }
-}
-
-/// Screen 16 — earnings. Honest empty state, no fake numbers.
-class EarningsScreen extends StatelessWidget {
-  const EarningsScreen({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Earnings')),
-        body: const StateBlock(
-          icon: Icons.payments_outlined,
-          title: 'No earnings tracked yet',
-          text: 'Part-Timers does not handle payments yet, so there is '
-              'nothing to show. Completed jobs will appear here later.',
-        ),
-      );
 }
 
 String _roleLabel(String? role) => switch (role) {

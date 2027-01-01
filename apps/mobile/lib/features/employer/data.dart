@@ -194,6 +194,7 @@ class JobApplicant {
   bool get canReject =>
       status == 'applied' || status == 'shortlisted' || status == 'offered';
   bool get canRevealContact => status == 'hired';
+  bool get canMessage => status == 'hired' || status == 'completed';
   bool get canComplete => status == 'hired';
   bool get canRate => status == 'completed';
 }

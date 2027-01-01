@@ -13,6 +13,7 @@ import {
   ApplyGateSheet, Avatar, MyProfile, PostGateSheet, PublicWorkerProfile,
 } from './Profiles.jsx';
 import PaymentDetails from './Payments.jsx';
+import { Earnings, MessageButton, Messages } from './MessagesEarnings.jsx';
 import LocationToggle from './LocationToggle.jsx';
 import { WorkKinds } from './LandingSections.jsx';
 
@@ -90,7 +91,7 @@ function State({ state, empty, children }) {
   return children(state.data);
 }
 
-function WorkerDashboard({ user, setUser, onNavigate }) {
+function WorkerDashboard({ user, setUser, onNavigate, onMessage }) {
   const [kind, setKind] = useState('');
   const [coords, setCoords] = useState(null);
   const [locBusy, setLocBusy] = useState(false);
@@ -229,8 +230,10 @@ function WorkerDashboard({ user, setUser, onNavigate }) {
               Decline
             </button>
           </>)}
-          {['hired', 'completed'].includes(a.status) && (
-            <ContactButtons applicationId={a.id} label="Show employer contact" />)}
+          {['hired', 'completed'].includes(a.status) && (<>
+            <ContactButtons applicationId={a.id} label="Show employer contact" />{' '}
+            <MessageButton applicationId={a.id} onOpen={onMessage} />
+          </>)}
           {['hired', 'completed', 'no_show'].includes(a.status) && (
             <OutcomeRating applicationId={a.id} status={a.status}
               userId={user.id} isEmployer={false}
@@ -355,7 +358,7 @@ function PostJobForm({ user, setUser, onPosted }) {
   </>);
 }
 
-function Applicants({ job, userId }) {
+function Applicants({ job, userId, onMessage }) {
   const apps = useLoad(() => fetchApplicants(job.id), [job.id]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -391,8 +394,10 @@ function Applicants({ job, userId }) {
               shared only after they accept.</span>
             <button disabled={busy === a.id} onClick={() => act(a.id, 'rejected')}>Withdraw offer</button>
           </>}
-          {['hired', 'completed'].includes(a.status) && (
-            <ContactButtons applicationId={a.id} label="Show worker contact" />)}
+          {['hired', 'completed'].includes(a.status) && (<>
+            <ContactButtons applicationId={a.id} label="Show worker contact" />{' '}
+            <MessageButton applicationId={a.id} onOpen={onMessage} />
+          </>)}
           {['hired', 'completed', 'no_show'].includes(a.status) && (
             <OutcomeRating applicationId={a.id} status={a.status}
               userId={userId} isEmployer onChanged={() => apps.reload()} />)}
@@ -448,7 +453,7 @@ function SavedDashboard({ user, setUser, onNavigate }) {
   </>);
 }
 
-function EmployerDashboard({ user, setUser }) {
+function EmployerDashboard({ user, setUser, onMessage }) {
   const mine = useLoad(fetchMyJobs);
   const [openId, setOpenId] = useState(null);
   const [editId, setEditId] = useState(null);
@@ -486,7 +491,7 @@ function EmployerDashboard({ user, setUser }) {
               onDone={() => {
                 setEditId(null); setNotice('Job updated.'); mine.reload();
               }} />)}
-          {openId === j.id && <Applicants job={j} userId={user.id} />}
+          {openId === j.id && <Applicants job={j} userId={user.id} onMessage={onMessage} />}
         </article>))}
     </State>
   </>);
@@ -494,6 +499,10 @@ function EmployerDashboard({ user, setUser }) {
 
 export default function Dashboard({ user, setUser, initialTab }) {
   const [tab, setTab] = useState(initialTab === 'post' ? 'employer' : 'worker');
+  const [openConversation, setOpenConversation] = useState(null);
+  const showConversation = (conversation) => {
+    setOpenConversation(conversation); setTab('messages');
+  };
   const [unread, setUnread] = useState(0);
   useEffect(() => {
     fetchUnreadCount().then(setUnread).catch(() => setUnread(0));
@@ -514,25 +523,39 @@ export default function Dashboard({ user, setUser, initialTab }) {
         </button>
         <button role="tab" aria-selected={tab === 'profile'} aria-pressed={tab === 'profile'}
           onClick={() => setTab('profile')}>My profile</button>
+        <button role="tab" aria-selected={tab === 'messages'}
+          aria-pressed={tab === 'messages'}
+          onClick={() => { setOpenConversation(null); setTab('messages'); }}>Messages</button>
+        <button role="tab" aria-selected={tab === 'earnings'}
+          aria-pressed={tab === 'earnings'}
+          onClick={() => setTab('earnings')}>Earnings</button>
         <button role="tab" aria-selected={tab === 'payments'} aria-pressed={tab === 'payments'}
           onClick={() => setTab('payments')}>Payment details</button>
       </div>
       {tab === 'worker'
-        ? <WorkerDashboard user={user} setUser={setUser} onNavigate={setTab} />
+        ? <WorkerDashboard user={user} setUser={setUser} onNavigate={setTab}
+            onMessage={showConversation} />
         : tab === 'saved'
           ? <SavedDashboard user={user} setUser={setUser} onNavigate={setTab} />
           : tab === 'employer'
-          ? <EmployerDashboard user={user} setUser={setUser} />
+          ? <EmployerDashboard user={user} setUser={setUser}
+              onMessage={showConversation} />
           : tab === 'notifications'
             ? <Notifications onUnreadChange={setUnread} />
-            : tab === 'payments'
-              ? <PaymentDetails />
+            : tab === 'messages'
+              ? <Messages initialConversation={openConversation} />
+              : tab === 'earnings'
+                ? <Earnings />
+                : tab === 'payments'
+                  ? <PaymentDetails />
               : (<>
                   <MyProfile onOpenPayments={() => setTab('payments')} />
                   <DeleteAccount onDeleted={() => setUser(null)} />
                 </>)}
       <div className="card">
-        <p>Messages and earnings are not available yet. Payments are coming soon — you can save payment details now. Notifications here are in-app only; no push notifications yet.</p>
+        <p>Payments are coming soon — you can save payment details now.
+          Earnings shown are expected amounts, not payouts. Notifications
+          here are in-app only; no push notifications yet.</p>
       </div>
     </section>
   );
