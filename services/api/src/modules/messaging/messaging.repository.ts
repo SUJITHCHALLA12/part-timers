@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DbPool } from "../../db";
 import { ApiError } from "../../errors";
 import { insertNotification } from "../notifications/notifications.repository";
+import type { PushNotifier } from "../push/push.service";
 
 /**
  * Messaging opens only for a hired pair: 'hired' means the worker
@@ -216,7 +217,7 @@ const CONVERSATION_SELECT = `
   ) last ON true`;
 
 export class PgMessagingRepository implements MessagingRepository {
-  constructor(private pool: DbPool) {}
+  constructor(private pool: DbPool, private push?: PushNotifier) {}
 
   private async assertActive(
     query: DbPool["query"], userId: string
@@ -410,6 +411,11 @@ export class PgMessagingRepository implements MessagingRepository {
         applicationId: String(row.application_id)
       });
       await client.query("COMMIT");
+      this.push?.enqueue({
+        userId: otherId, type: "message_received",
+        jobId: String(row.job_id),
+        applicationId: String(row.application_id)
+      });
       return toMessage(inserted.rows[0] as Row, userId);
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
