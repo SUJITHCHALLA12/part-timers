@@ -47,6 +47,8 @@ import { PgCertificatesRepository, type CertificatesRepository } from "./modules
 import { certificatesRouter } from "./modules/certificates/certificates.routes";
 import { PgDeviceTokensRepository, type DeviceTokensRepository } from "./modules/push/device-tokens.repository";
 import { pushRouter } from "./modules/push/push.routes";
+import { PgConnectsRepository, type ConnectsRepository } from "./modules/connects/repository";
+import { connectsRouter } from "./modules/connects/routes";
 import { createPushTransport } from "./modules/push/push.sender";
 import { PushNotifier } from "./modules/push/push.service";
 
@@ -70,6 +72,7 @@ export interface AppDeps {
   adminReportsRepository?: AdminReportsRepository;
   certificatesRepository?: CertificatesRepository;
   deviceTokensRepository?: DeviceTokensRepository;
+  connectsRepository?: ConnectsRepository;
   pushNotifier?: PushNotifier;
 }
 
@@ -205,6 +208,10 @@ export function createApp(config: Config, jobsRepository?: JobsRepository, deps:
     : undefined);
   app.use("/api/v1", certificatesRouter(certificatesRepository, jwtSecret ?? ""));
   app.use("/api/v1", pushRouter(deviceTokensRepository, jwtSecret ?? ""));
+  const connectsRepository = deps.connectsRepository ?? (config.databaseUrl
+    ? new PgConnectsRepository(getPool(config.databaseUrl, config.databaseUrlFallback))
+    : undefined);
+  app.use("/api/v1", connectsRouter(connectsRepository, jwtSecret ?? ""));
   app.use((_req, _res, next) => next(new ApiError(404, "NOT_FOUND", "Route not found")));
   app.use(errorHandler);
   return app;
