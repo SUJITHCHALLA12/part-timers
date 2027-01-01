@@ -34,7 +34,8 @@ class ConnectsScreen extends ConsumerWidget {
               : RefreshIndicator(
                   onRefresh: () async {
                     ref.invalidate(clientsProvider);
-                    await ref.refresh(myConnectsProvider.future);
+                    ref.invalidate(myConnectsProvider);
+                    await ref.read(myConnectsProvider.future);
                   },
                   child: summary.when(
                     loading: () => ListView(
@@ -115,7 +116,8 @@ class ClientsScreen extends ConsumerWidget {
               : RefreshIndicator(
                   onRefresh: () async {
                     ref.invalidate(myConnectsProvider);
-                    await ref.refresh(clientsProvider.future);
+                    ref.invalidate(clientsProvider);
+                    await ref.read(clientsProvider.future);
                   },
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
