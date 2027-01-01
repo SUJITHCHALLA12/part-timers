@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../account/security.dart';
 import 'session.dart';
 
 abstract class _S {
@@ -22,7 +23,8 @@ class OtpLoginScreen extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<OtpLoginScreen> {
   final phone = TextEditingController(), code = TextEditingController();
-  String? sentTo, error;
+  final mfaCode = TextEditingController();
+  String? sentTo, error, mfaToken;
   bool busy = false;
   int cooldown = 0;
   Timer? timer;
@@ -32,6 +34,7 @@ class _State extends ConsumerState<OtpLoginScreen> {
     timer?.cancel();
     phone.dispose();
     code.dispose();
+    mfaCode.dispose();
     super.dispose();
   }
 
@@ -41,7 +44,7 @@ class _State extends ConsumerState<OtpLoginScreen> {
     try {
       await action();
     } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
+      if (mounted) setState(() => error = passkeyErrorText(e));
     }
     if (mounted) setState(() => busy = false);
   }
@@ -71,34 +74,68 @@ class _State extends ConsumerState<OtpLoginScreen> {
     });
   }
 
+  void _done() {
+    if (!mounted) return;
+    // Deep-linked sign-in has nothing to pop to: go home instead.
+    if (context.canPop()) {
+      context.pop(true);
+    } else {
+      context.go('/');
+    }
+  }
+
+  // OTP and passkey sign-in both land here when two-step is on.
+  void _finish(String? token) {
+    if (!mounted) return;
+    if (token != null) {
+      setState(() => mfaToken = token);
+    } else {
+      _done();
+    }
+  }
+
   Future<void> verify() async {
     if (code.text.length != 6) {
       setState(() => error = _S.badCode);
       return;
     }
     await run(() async {
-      await ref.read(sessionProvider.notifier).verify(sentTo!, code.text);
-      if (!mounted) return;
-      // Deep-linked sign-in has nothing to pop to: go home instead.
-      if (context.canPop()) {
-        context.pop(true);
-      } else {
-        context.go('/');
-      }
+      _finish(await ref.read(sessionProvider.notifier).verify(sentTo!, code.text));
+    });
+  }
+
+  Future<void> passkey() => run(() async {
+        _finish(await signInWithPasskey(ref));
+      });
+
+  Future<void> verifyMfa() async {
+    if (mfaCode.text.trim().length < 6) {
+      setState(() => error =
+          'Enter the 6-digit authenticator code, or a recovery code');
+      return;
+    }
+    await run(() async {
+      await ref
+          .read(sessionProvider.notifier)
+          .verifyTotp(mfaToken!, mfaCode.text.trim());
+      _done();
     });
   }
 
   void _backToPhone() => setState(() {
         sentTo = null;
+        mfaToken = null;
         error = null;
         code.clear();
+        mfaCode.clear();
         timer?.cancel();
         cooldown = 0;
       });
 
   @override
   Widget build(BuildContext context) {
-    final entering = sentTo == null;
+    final entering = sentTo == null && mfaToken == null;
+    final mfa = mfaToken != null;
     return PopScope(
       canPop: entering && !busy,
       onPopInvokedWithResult: (didPop, _) {
@@ -109,28 +146,60 @@ class _State extends ConsumerState<OtpLoginScreen> {
       child: Scaffold(
       appBar: AppBar(title: const Text(_S.title)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (!entering) Text('Code sent to $sentTo'),
+        if (mfa)
+          const Text('Two-step verification is on for this account. '
+              'Enter the code from your authenticator app, or one '
+              'recovery code. This step expires in 5 minutes.')
+        else if (!entering)
+          Text('Code sent to $sentTo'),
         const SizedBox(height: 12),
         TextField(
-          key: ValueKey(entering),
-          controller: entering ? phone : code,
+          key: ValueKey(mfa ? 'mfa' : entering),
+          controller: mfa ? mfaCode : (entering ? phone : code),
           autofocus: true,
-          keyboardType: TextInputType.number,
+          keyboardType: mfa ? TextInputType.text : TextInputType.number,
           textInputAction: TextInputAction.done,
           autofillHints: [entering ? AutofillHints.telephoneNumber : AutofillHints.oneTimeCode],
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(entering ? 10 : 6)],
-          decoration: InputDecoration(labelText: entering ? _S.phone : _S.code, prefixText: entering ? '+91 ' : null, errorText: error),
+          inputFormatters: mfa
+              ? [LengthLimitingTextInputFormatter(20)]
+              : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(entering ? 10 : 6)],
+          decoration: InputDecoration(
+            labelText: mfa
+                ? 'Authenticator or recovery code'
+                : (entering ? _S.phone : _S.code),
+            prefixText: entering ? '+91 ' : null,
+            errorText: error,
+          ),
           onChanged: (_) { if (error != null) setState(() => error = null); },
-          onSubmitted: (_) => entering ? send() : verify(),
+          onSubmitted: (_) => mfa ? verifyMfa() : (entering ? send() : verify()),
         ),
         const SizedBox(height: 16),
         FilledButton(
-          onPressed: busy ? null : (entering ? send : verify),
+          onPressed: busy ? null : (mfa ? verifyMfa : (entering ? send : verify)),
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          child: Text(entering ? _S.send : _S.verify),
+          child: Text(mfa || !entering ? _S.verify : _S.send),
         ),
+        if (entering) ...[
+          const SizedBox(height: 12),
+          const Center(child: Text('or')),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: busy ? null : passkey,
+            style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52)),
+            icon: const Icon(Icons.key_outlined),
+            label: const Text('Sign in with a passkey'),
+          ),
+          const SizedBox(height: 8),
+          const Text('Uses your screen lock or fingerprint. No OTP needed.'),
+        ],
         if (busy) ...const [SizedBox(height: 16), LinearProgressIndicator(), SizedBox(height: 8), Text(_S.wait)],
-        if (!entering) ...[
+        if (mfa)
+          TextButton(
+            onPressed: busy ? null : _backToPhone,
+            child: const Text('Start again'),
+          )
+        else if (!entering) ...[
           TextButton(
             onPressed: busy || cooldown > 0 ? null : send,
             child: Text(cooldown > 0 ? '${_S.resend} (${cooldown}s)' : _S.resend),

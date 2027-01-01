@@ -14,6 +14,7 @@ import {
 } from './Profiles.jsx';
 import PaymentDetails from './Payments.jsx';
 import { Earnings, MessageButton, Messages } from './MessagesEarnings.jsx';
+import Security from './Security.jsx';
 import LocationToggle from './LocationToggle.jsx';
 import { WorkKinds } from './LandingSections.jsx';
 
@@ -531,6 +532,8 @@ export default function Dashboard({ user, setUser, initialTab }) {
           onClick={() => setTab('earnings')}>Earnings</button>
         <button role="tab" aria-selected={tab === 'payments'} aria-pressed={tab === 'payments'}
           onClick={() => setTab('payments')}>Payment details</button>
+        <button role="tab" aria-selected={tab === 'security'} aria-pressed={tab === 'security'}
+          onClick={() => setTab('security')}>Sign-in security</button>
       </div>
       {tab === 'worker'
         ? <WorkerDashboard user={user} setUser={setUser} onNavigate={setTab}
@@ -548,6 +551,8 @@ export default function Dashboard({ user, setUser, initialTab }) {
                 ? <Earnings />
                 : tab === 'payments'
                   ? <PaymentDetails />
+                  : tab === 'security'
+                    ? <Security />
               : (<>
                   <MyProfile onOpenPayments={() => setTab('payments')} />
                   <DeleteAccount onDeleted={() => setUser(null)} />
