@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'features/account/screens.dart';
 import 'features/account/security.dart';
 import 'features/auth/login_screen.dart';
+import 'features/connects/screens.dart';
 import 'features/employer/data.dart';
 import 'features/employer/screens.dart';
 import 'features/jobs/data.dart';
@@ -108,7 +109,13 @@ final _router = GoRouter(
   ),
   GoRoute(path: '/applications', builder: (_, __) => _inner(const ApplicationsScreen())),
   GoRoute(path: '/saved', builder: (_, __) => _inner(const SavedJobsScreen())),
+  // Distinct dashboards per role: worker finds work, client hires.
+  // '/employer' stays as the old name for the client dashboard.
+  GoRoute(path: '/worker', builder: (_, __) => _inner(const WorkerDashboard())),
+  GoRoute(path: '/client', builder: (_, __) => _inner(const ClientDashboard())),
   GoRoute(path: '/employer', builder: (_, __) => _inner(const EmployerDashboard())),
+  GoRoute(path: '/connects', builder: (_, __) => _inner(const ConnectsScreen())),
+  GoRoute(path: '/clients', builder: (_, __) => _inner(const ClientsScreen())),
   GoRoute(path: '/post-job', builder: (_, __) => _inner(const PostJobScreen())),
   GoRoute(path: '/my-posts', builder: (_, __) => _inner(const MyPostsScreen())),
   GoRoute(path: '/applicants', builder: (_, __) => _inner(const ApplicantsScreen())),
