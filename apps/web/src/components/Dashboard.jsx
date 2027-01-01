@@ -15,6 +15,7 @@ import {
 import PaymentDetails from './Payments.jsx';
 import { Earnings, MessageButton, Messages } from './MessagesEarnings.jsx';
 import LocationToggle from './LocationToggle.jsx';
+import Connects from './Connects.jsx';
 import { WorkKinds } from './LandingSections.jsx';
 
 export const payLabel = (paise, period) =>
@@ -91,8 +92,10 @@ function State({ state, empty, children }) {
   return children(state.data);
 }
 
-function WorkerDashboard({ user, setUser, onNavigate, onMessage }) {
+function WorkerDashboard({ user, setUser, onNavigate }) {
   const [kind, setKind] = useState('');
+  // 'all' = every open job; 'nearby' = within 25 km (needs location on).
+  const [scope, setScope] = useState('all');
   const [coords, setCoords] = useState(null);
   const [locBusy, setLocBusy] = useState(false);
   const [locMsg, setLocMsg] = useState('');
@@ -105,8 +108,10 @@ function WorkerDashboard({ user, setUser, onNavigate, onMessage }) {
   const profile = useLoad(fetchWorkerProfile);
   const firstName = (profile.data?.display_name || '').trim().split(/\s+/)[0];
   const toggleLocation = (on) => {
-    if (!on) { setCoords(null); setLocMsg(''); return; }
+    if (!on) { setCoords(null); setScope('all'); setLocMsg(''); return; }
+    setScope('nearby');
     if (!navigator.geolocation) {
+      setScope('all');
       setLocMsg('Location is not available on this device — showing all areas.');
       return;
     }
@@ -118,7 +123,7 @@ function WorkerDashboard({ user, setUser, onNavigate, onMessage }) {
         setLocBusy(false);
         setLocMsg('Showing jobs within 25 km of you.');
       },
-      () => { setLocBusy(false); setLocMsg('Location permission denied — showing all areas.'); },
+      () => { setLocBusy(false); setScope('all'); setLocMsg('Location permission denied — showing all areas.'); },
       { timeout: 10000 },
     );
   };
@@ -162,24 +167,30 @@ function WorkerDashboard({ user, setUser, onNavigate, onMessage }) {
     (a) => !['withdrawn', 'declined', 'rejected'].includes(a.status)).length;
   return (<>
     <h2>{firstName ? `Namaste, ${firstName}` : 'Welcome back'}</h2>
-    <p>Your part-time work feed — jobs near you, your applications and saved jobs in one place.</p>
+    <p>Worker dashboard — find nearby or all jobs, track your applications, and connect with clients.</p>
     <div className="grid" aria-label="Shortcuts">
-      <button className="card" onClick={() => document.getElementById('my-applications')
-        ?.scrollIntoView({ behavior: 'smooth' })}>
+      <button className="card" onClick={() => onNavigate('applications')}>
         <strong>{activeApps}</strong><br />My applications</button>
       <button className="card" onClick={() => onNavigate('saved')}>
         <strong>{saved.data?.length ?? 0}</strong><br />Saved jobs</button>
       <button className="card" onClick={() => onNavigate('profile')}>
         <strong>Profile</strong><br />{profile.data?.apply_ready ? 'Ready to apply' : 'Complete your profile'}</button>
-      <button className="card" onClick={() => onNavigate('employer')}>
-        <strong>Post a job</strong><br />Hire part-time help</button>
+      <button className="card" onClick={() => onNavigate('connects')}>
+        <strong>Connects</strong><br />Reach clients · referral coins</button>
     </div>
     <WorkKinds selected={kind} onPick={(term) => setKind(term === kind ? '' : term)} />
+    <div className="chips" role="group" aria-label="Job area">
+      <button aria-pressed={scope === 'nearby'} disabled={locBusy}
+        onClick={() => toggleLocation(true)}>
+        {locBusy ? 'Finding you…' : 'Nearby jobs'}</button>
+      <button aria-pressed={scope === 'all'} disabled={locBusy}
+        onClick={() => toggleLocation(false)}>All jobs</button>
+    </div>
     <LocationToggle on={Boolean(coords)} busy={locBusy} onChange={toggleLocation}
       label="Location" hint={locBusy ? 'Finding your location…' : locMsg} />
-    <h2 id="jobs">{coords ? 'Jobs near you' : 'Jobs for you'}</h2>
+    <h2 id="jobs">{scope === 'nearby' && coords ? 'Jobs near you' : 'All open jobs'}</h2>
     {notice && <div className="card" role="status">{notice}</div>}
-    <State state={jobs} empty="No open jobs right now. Check back soon.">
+    <State state={jobs} empty={scope === 'nearby' && coords ? 'No open jobs within 25 km right now. Switch to All jobs to see more.' : 'No open jobs right now. Check back soon.'}>
       {(list) => <div className="grid">{list.map((j) => (
         <article className="card" key={j.id}>
           <h3>{j.title}</h3>
@@ -210,6 +221,22 @@ function WorkerDashboard({ user, setUser, onNavigate, onMessage }) {
           }, 'Applied. The employer can now review your application.');
         }} />
     )}
+  </>);
+}
+
+/** Worker-only tab: every application, offer responses and outcomes. */
+function ApplicationsDashboard({ user, onMessage }) {
+  const apps = useLoad(fetchMyApplications);
+  const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
+  async function act(key, fn, done) {
+    setBusy(key); setNotice('');
+    try { await fn(); setNotice(done); apps.reload(); }
+    catch (e) { setNotice(e.message); }
+    finally { setBusy(''); }
+  }
+  return (<>
+    {notice && <div className="card" role="status">{notice}</div>}
     <h2 id="my-applications">My applications</h2>
     <State state={apps} empty="You have not applied to any job yet.">
       {(list) => list.map((a) => (
@@ -453,14 +480,20 @@ function SavedDashboard({ user, setUser, onNavigate }) {
   </>);
 }
 
-function EmployerDashboard({ user, setUser, onMessage }) {
+/**
+ * Client-only tab: post a job and manage the jobs you posted.
+ * Reviewing/selecting applicants is its own tab (ClientApplicantsDashboard);
+ * the button on each job jumps there with that job already selected.
+ */
+function ClientPostDashboard({ user, setUser, onReviewApplicants }) {
   const mine = useLoad(fetchMyJobs);
-  const [openId, setOpenId] = useState(null);
   const [editId, setEditId] = useState(null);
   const [posted, setPosted] = useState(false);
   const [notice, setNotice] = useState('');
   return (<>
-    <h2>Hire workers</h2>
+    <h2>Post a job</h2>
+    <p>Client dashboard — post work, select applicants, and accept Connects
+      from workers who want to work with you.</p>
     {posted && <div className="card" role="status">Job posted. It is now in the public feed.</div>}
     {notice && <div className="card" role="status">{notice}</div>}
     <PostJobForm user={user} setUser={setUser}
@@ -472,8 +505,8 @@ function EmployerDashboard({ user, setUser, onMessage }) {
           <h3>{j.title}</h3>
           <p>{payLabel(j.pay_amount_paise, j.pay_period)} · {j.area} · {j.category}
             {' '}· {j.status} · {j.applicant_count} applicant{j.applicant_count === 1 ? '' : 's'}</p>
-          <button onClick={() => setOpenId(openId === j.id ? null : j.id)}>
-            {openId === j.id ? 'Hide applicants' : 'Review applicants'}
+          <button className="cta" onClick={() => onReviewApplicants(j.id)}>
+            Select applicants{j.applicant_count ? ` (${j.applicant_count})` : ''}
           </button>{' '}
           {j.status === 'open' && (<>
             <button onClick={() => setEditId(editId === j.id ? null : j.id)}>
@@ -491,71 +524,168 @@ function EmployerDashboard({ user, setUser, onMessage }) {
               onDone={() => {
                 setEditId(null); setNotice('Job updated.'); mine.reload();
               }} />)}
-          {openId === j.id && <Applicants job={j} userId={user.id} onMessage={onMessage} />}
         </article>))}
     </State>
   </>);
 }
 
+/**
+ * Client-only tab: pick one of your jobs, then select its applicants
+ * (shortlist → send offer → worker accepts before contact details open).
+ */
+function ClientApplicantsDashboard({ user, onMessage, selectedJobId, onSelectJob }) {
+  const mine = useLoad(fetchMyJobs);
+  const jobs = mine.data ?? [];
+  // Explicit pick wins; otherwise the first job that actually has applicants.
+  const job = jobs.find((j) => String(j.id) === String(selectedJobId))
+    ?? jobs.find((j) => j.applicant_count > 0) ?? jobs[0] ?? null;
+  return (<>
+    <h2>Select applicants</h2>
+    <p>Choose a job, review who applied, shortlist the right workers and
+      send them an offer. Contact details are shared only after a worker
+      accepts your offer.</p>
+    <State state={mine} empty="You have not posted a job yet. Post one first, then applicants will appear here.">
+      {(list) => (<>
+        <label>Job
+          <select value={job?.id ?? ''} onChange={(e) => onSelectJob(e.target.value)}>
+            {list.map((j) => (
+              <option key={j.id} value={j.id}>
+                {j.title} — {j.applicant_count} applicant{j.applicant_count === 1 ? '' : 's'} ({j.status})
+              </option>))}
+          </select></label>
+        {job && (<>
+          <div className="card">
+            <h3>{job.title}</h3>
+            <p>{payLabel(job.pay_amount_paise, job.pay_period)} · {job.area}
+              {' '}· {job.category} · {job.status}</p>
+          </div>
+          <Applicants key={job.id} job={job} userId={user.id} onMessage={onMessage} />
+        </>)}
+      </>)}
+    </State>
+  </>);
+}
+
+const MODE_KEY = 'pt_dashboard_mode';
+const WORKER_TABS = [
+  ['jobs', 'Find work'], ['applications', 'My applications'],
+  ['connects', 'Connects & coins'], ['saved', 'Saved'],
+  ['messages', 'Messages'], ['earnings', 'Earnings'],
+  ['notifications', 'Notifications'], ['profile', 'My profile'],
+  ['payments', 'Payment details'],
+];
+const CLIENT_TABS = [
+  ['post', 'Post a job'], ['applicants', 'Select applicants'],
+  ['incoming-connects', 'Incoming Connects'], ['messages', 'Messages'],
+  ['notifications', 'Notifications'], ['profile', 'My profile'],
+  ['payments', 'Payment details'],
+];
+const homeTab = (mode) => (mode === 'client' ? 'post' : 'jobs');
+const storedMode = () => {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'client' ? 'client' : 'worker';
+  } catch { return 'worker'; }
+};
+
+/**
+ * Two completely different dashboards behind one persisted mode switch:
+ *  - worker: nearby/all jobs, applications, Connects + referral coins,
+ *    saved jobs, earnings. No posting or hiring UI.
+ *  - client: post a job, select applicants, incoming Connects.
+ *    No job feed, applications, saved jobs or earnings.
+ * Messages, notifications, profile and payment details are account-level
+ * and shared. The chosen mode is remembered on this device
+ * (localStorage `pt_dashboard_mode`); an explicit "post a job" intent
+ * from the landing page opens client mode and remembers that too.
+ */
 export default function Dashboard({ user, setUser, initialTab }) {
-  const [tab, setTab] = useState(initialTab === 'post' ? 'employer' : 'worker');
+  const [mode, setMode] = useState(
+    () => (initialTab === 'post' ? 'client' : storedMode()));
+  const [tab, setTab] = useState(() => homeTab(
+    initialTab === 'post' ? 'client' : storedMode()));
+  const [applicantJobId, setApplicantJobId] = useState(null);
   const [openConversation, setOpenConversation] = useState(null);
-  const showConversation = (conversation) => {
-    setOpenConversation(conversation); setTab('messages');
-  };
   const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    try { localStorage.setItem(MODE_KEY, mode); } catch { /* private mode */ }
+  }, [mode]);
   useEffect(() => {
     fetchUnreadCount().then(setUnread).catch(() => setUnread(0));
   }, []);
+  const switchMode = (next) => {
+    if (next === mode) return;
+    setMode(next);
+    setTab(homeTab(next));
+  };
+  const showConversation = (conversation) => {
+    setOpenConversation(conversation); setTab('messages');
+  };
+  const tabs = mode === 'client' ? CLIENT_TABS : WORKER_TABS;
+  const activeTab = tabs.some(([id]) => id === tab) ? tab : homeTab(mode);
   return (
-    <section aria-label="Dashboard">
-      <div className="chips" role="tablist" aria-label="Dashboard">
-        <button role="tab" aria-selected={tab === 'worker'} aria-pressed={tab === 'worker'}
-          onClick={() => setTab('worker')}>Home</button>
-        <button role="tab" aria-selected={tab === 'saved'} aria-pressed={tab === 'saved'}
-          onClick={() => setTab('saved')}>Saved</button>
-        <button role="tab" aria-selected={tab === 'employer'} aria-pressed={tab === 'employer'}
-          onClick={() => setTab('employer')}>Hire workers</button>
-        <button role="tab" aria-selected={tab === 'notifications'}
-          aria-pressed={tab === 'notifications'}
-          onClick={() => setTab('notifications')}>
-          Notifications{unread > 0 ? ` (${unread} unread)` : ''}
-        </button>
-        <button role="tab" aria-selected={tab === 'profile'} aria-pressed={tab === 'profile'}
-          onClick={() => setTab('profile')}>My profile</button>
-        <button role="tab" aria-selected={tab === 'messages'}
-          aria-pressed={tab === 'messages'}
-          onClick={() => { setOpenConversation(null); setTab('messages'); }}>Messages</button>
-        <button role="tab" aria-selected={tab === 'earnings'}
-          aria-pressed={tab === 'earnings'}
-          onClick={() => setTab('earnings')}>Earnings</button>
-        <button role="tab" aria-selected={tab === 'payments'} aria-pressed={tab === 'payments'}
-          onClick={() => setTab('payments')}>Payment details</button>
-      </div>
-      {tab === 'worker'
-        ? <WorkerDashboard user={user} setUser={setUser} onNavigate={setTab}
-            onMessage={showConversation} />
-        : tab === 'saved'
-          ? <SavedDashboard user={user} setUser={setUser} onNavigate={setTab} />
-          : tab === 'employer'
-          ? <EmployerDashboard user={user} setUser={setUser}
-              onMessage={showConversation} />
-          : tab === 'notifications'
-            ? <Notifications onUnreadChange={setUnread} />
-            : tab === 'messages'
-              ? <Messages initialConversation={openConversation} />
-              : tab === 'earnings'
-                ? <Earnings />
-                : tab === 'payments'
-                  ? <PaymentDetails />
-              : (<>
-                  <MyProfile onOpenPayments={() => setTab('payments')} />
-                  <DeleteAccount onDeleted={() => setUser(null)} />
-                </>)}
+    <section aria-label={mode === 'client' ? 'Client dashboard' : 'Worker dashboard'}>
       <div className="card">
-        <p>Payments are coming soon — you can save payment details now.
-          Earnings shown are expected amounts, not payouts. Notifications
-          here are in-app only; no push notifications yet.</p>
+        <div className="chips" role="group" aria-label="Dashboard mode">
+          <button aria-pressed={mode === 'worker'} onClick={() => switchMode('worker')}>
+            Worker — find work</button>
+          <button aria-pressed={mode === 'client'} onClick={() => switchMode('client')}>
+            Client — hire workers</button>
+        </div>
+        <p>{mode === 'client'
+          ? 'You are in client mode: post jobs, select applicants and accept Connects from workers.'
+          : 'You are in worker mode: browse nearby or all jobs, track applications and connect with clients.'}
+          {' '}Switch anytime — your choice is remembered on this device.</p>
+      </div>
+      <div className="chips" role="tablist"
+        aria-label={mode === 'client' ? 'Client dashboard' : 'Worker dashboard'}>
+        {tabs.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={activeTab === id}
+            aria-pressed={activeTab === id}
+            onClick={() => {
+              if (id === 'messages') setOpenConversation(null);
+              setTab(id);
+            }}>
+            {id === 'notifications' && unread > 0
+              ? `Notifications (${unread} unread)` : label}
+          </button>))}
+      </div>
+      {activeTab === 'jobs'
+        ? <WorkerDashboard user={user} setUser={setUser} onNavigate={setTab} />
+        : activeTab === 'applications'
+          ? <ApplicationsDashboard user={user} onMessage={showConversation} />
+          : activeTab === 'connects'
+            ? <Connects mode="worker" />
+            : activeTab === 'saved'
+              ? <SavedDashboard user={user} setUser={setUser} onNavigate={setTab} />
+              : activeTab === 'post'
+                ? <ClientPostDashboard user={user} setUser={setUser}
+                    onReviewApplicants={(jobId) => {
+                      setApplicantJobId(jobId); setTab('applicants');
+                    }} />
+                : activeTab === 'applicants'
+                  ? <ClientApplicantsDashboard user={user}
+                      onMessage={showConversation}
+                      selectedJobId={applicantJobId}
+                      onSelectJob={setApplicantJobId} />
+                  : activeTab === 'incoming-connects'
+                    ? <Connects mode="client" />
+                    : activeTab === 'notifications'
+                      ? <Notifications onUnreadChange={setUnread} />
+                      : activeTab === 'messages'
+                        ? <Messages initialConversation={openConversation} />
+                        : activeTab === 'earnings'
+                          ? <Earnings />
+                          : activeTab === 'payments'
+                            ? <PaymentDetails />
+                            : (<>
+                                <MyProfile onOpenPayments={() => setTab('payments')} />
+                                <DeleteAccount onDeleted={() => setUser(null)} />
+                              </>)}
+      <div className="card">
+        <p>{mode === 'client'
+          ? 'Payments are coming soon — you can save payment details now. Fees are being finalised; nothing is charged here yet.'
+          : 'Payments are coming soon — you can save payment details now. Earnings shown are expected amounts, not payouts.'}
+          {' '}Notifications here are in-app only; no push notifications yet.</p>
       </div>
     </section>
   );

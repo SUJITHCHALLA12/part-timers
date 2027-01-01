@@ -266,3 +266,34 @@ export const fetchEarnings = async (cursor) => {
   if (cursor) params.set('cursor', cursor);
   return (await authed(`/api/v1/me/earnings?${params}`)).data;
 };
+
+/**
+ * Connects / referral coins.
+ * New endpoints may return either the usual { data: ... } envelope or the
+ * payload at the top level, so unwrap tolerantly instead of assuming .data.
+ */
+const unwrap = (res) => res?.data ?? res ?? {};
+const postJson = async (path, body) =>
+  unwrap(await authed(path, { method: 'POST', body: JSON.stringify(body) }));
+
+/** Balance, coins, own referral code and incoming/outgoing connects. */
+export const fetchMyConnects = async () => unwrap(await authed('/api/v1/me/connects'));
+/** Redeem someone else's referral code for coins/connects. */
+export const redeemReferralCode = (code) =>
+  postJson('/api/v1/me/referral/redeem', { code: String(code).trim() });
+/** Exchange referral coins for Connects. The rate is decided by the API. */
+export const exchangeCoins = (coins) =>
+  postJson('/api/v1/me/coins/exchange', { coins: Number(coins) });
+/** Clients a worker can send a Connect to. */
+export const fetchClients = async () => {
+  const data = unwrap(await authed('/api/v1/clients'));
+  return Array.isArray(data) ? data : data.clients ?? data.items ?? [];
+};
+/** Worker sends a Connect to a client; may deduct from the balance. */
+export const createConnect = (clientId) =>
+  postJson('/api/v1/connects', { client_id: clientId });
+/** Client accepts/declines an incoming Connect; worker may cancel a pending one. */
+export const setConnectStatus = async (id, status) =>
+  unwrap(await authed(`/api/v1/connects/${id}`, {
+    method: 'PATCH', body: JSON.stringify({ status }),
+  }));

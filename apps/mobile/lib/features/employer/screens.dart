@@ -5,7 +5,9 @@ import '../account/messages_earnings.dart' show openChatForApplication;
 import '../applications/contact.dart';
 import '../applications/outcome.dart';
 import '../auth/session.dart';
+import '../connects/screens.dart' show ConnectsEntryCard;
 import '../profiles/screens.dart' show PhotoAvatar, employerPostReady;
+import '../roles.dart';
 import '../stub/stub_data.dart' show StateBlock;
 import '../../services/device_location.dart';
 import 'data.dart';
@@ -16,7 +18,7 @@ import 'data.dart';
 final employerJobsProvider =
     FutureProvider.autoDispose<List<EmployerJob>>((ref) async {
   final user = await ref.watch(sessionProvider.future);
-  if (user == null || user.role == 'worker') return const [];
+  if (user == null || isWorkerOnlyRole(user.role)) return const [];
   final response = await ref
       .read(sessionProvider.notifier)
       .getAuthed<Map<String, dynamic>>('/api/v1/employer/jobs');
@@ -27,7 +29,7 @@ final employerJobsProvider =
 final jobApplicantsProvider = FutureProvider.autoDispose
     .family<List<JobApplicant>, String>((ref, jobId) async {
   final user = await ref.watch(sessionProvider.future);
-  if (user == null || user.role == 'worker') return const [];
+  if (user == null || isWorkerOnlyRole(user.role)) return const [];
   final response = await ref
       .read(sessionProvider.notifier)
       .getAuthed<Map<String, dynamic>>('/api/v1/jobs/$jobId/applications');
@@ -40,7 +42,7 @@ final jobApplicantsProvider = FutureProvider.autoDispose
 Future<void> ensureEmployerRole(WidgetRef ref) async {
   final user = ref.read(sessionProvider).valueOrNull;
   if (user == null) throw StateError('Sign in to continue.');
-  if (user.role != 'worker') return;
+  if (!isWorkerOnlyRole(user.role)) return;
   final notifier = ref.read(sessionProvider.notifier);
   await notifier.patchAuthed('/api/v1/profile/me', data: {'role': 'both'});
   if (!await notifier.refreshSession()) {
@@ -57,7 +59,7 @@ class _SignInPrompt extends StatelessWidget {
   Widget build(BuildContext context) => Card(
         child: ListTile(
           leading: const Icon(Icons.lock_outline),
-          title: const Text('Sign in to hire help'),
+          title: const Text('Sign in as a client'),
           subtitle: Text(text),
           trailing: FilledButton(
             onPressed: () => context.push('/login'),
@@ -103,7 +105,7 @@ class _EnableHiringState extends ConsumerState<_EnableHiring> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Start hiring', style: Theme.of(context).textTheme.titleMedium),
+              Text('Start hiring as a client', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               const Text(
                 'Your account is set to find work. Turn on hiring to post '
@@ -129,7 +131,13 @@ class _EnableHiringState extends ConsumerState<_EnableHiring> {
       );
 }
 
-/// Screen 9 — employer dashboard on GET /api/v1/employer/jobs.
+/// Client dashboard: the hiring side, distinct from the worker
+/// dashboard (job feed / applications / saved). Post counts come from
+/// GET /api/v1/employer/jobs; connects, coins and the client list live
+/// on /connects and /clients. Worker-only accounts get the opt-in
+/// "turn on hiring" prompt instead of client data.
+typedef ClientDashboard = EmployerDashboard;
+
 class EmployerDashboard extends ConsumerWidget {
   const EmployerDashboard({super.key});
   @override
@@ -138,7 +146,7 @@ class EmployerDashboard extends ConsumerWidget {
     final user = session.valueOrNull;
     final jobs = ref.watch(employerJobsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Hire help')),
+      appBar: AppBar(title: const Text('Part-Timers · Client')),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(employerJobsProvider.future),
         child: ListView(
@@ -150,7 +158,7 @@ class EmployerDashboard extends ConsumerWidget {
             else if (user == null)
               const _SignInPrompt(
                   text: 'Your posts and applicants are tied to your account.')
-            else if (user.role == 'worker')
+            else if (isWorkerOnlyRole(user.role))
               const _EnableHiring()
             else
               _counts(context, ref, jobs),
@@ -179,6 +187,18 @@ class EmployerDashboard extends ConsumerWidget {
                 onTap: () => context.push('/applicants'),
               ),
             ),
+            if (user != null && !isWorkerOnlyRole(user.role)) ...[
+              const ConnectsEntryCard(),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.handshake_outlined),
+                  title: const Text('Clients'),
+                  subtitle: const Text('See clients and send connects'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/clients'),
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             const Text(
               'Workers see only your area and approximate distance. '
@@ -335,7 +355,7 @@ class _PostJobState extends ConsumerState<PostJobScreen> {
     setState(() { posting = true; error = null; });
     try {
       final notifier = ref.read(sessionProvider.notifier);
-      if (user.role == 'worker') {
+      if (isWorkerOnlyRole(user.role)) {
         // Posting needs the employer role; switch this account to "both"
         // (find work + hire help), then rotate tokens so the new access
         // token carries the updated role.
@@ -502,7 +522,7 @@ class MyPostsScreen extends ConsumerWidget {
         _SignInPrompt(text: 'Sign in to see the jobs you posted.'),
       ]);
     }
-    if (user.role == 'worker') {
+    if (isWorkerOnlyRole(user.role)) {
       return ListView(padding: const EdgeInsets.all(16), children: const [
         _EnableHiring(),
       ]);
@@ -932,7 +952,7 @@ class _ApplicantsState extends ConsumerState<ApplicantsScreen> {
         _SignInPrompt(text: 'Sign in to review applicants for your jobs.'),
       ]);
     }
-    if (user.role == 'worker') {
+    if (isWorkerOnlyRole(user.role)) {
       return ListView(padding: const EdgeInsets.all(16), children: const [
         _EnableHiring(),
       ]);

@@ -10,7 +10,10 @@ import '../jobs/data.dart';
 import '../jobs/saved.dart';
 import 'profile.dart';
 import 'applications.dart';
+import '../connects/screens.dart' show ConnectsEntryCard;
+import '../employer/screens.dart' show ClientDashboard;
 import '../jobs/screens.dart' show CategoryTile, JobCard, workKinds;
+import '../roles.dart';
 import '../stub/stub_data.dart';
 import '../shell_tab.dart';
 
@@ -109,8 +112,12 @@ class _ProfileSetupState extends ConsumerState<ProfileSetupScreen> {
   }
 }
 
-/// Signed-in home: welcome, shortcuts, category slider and job feed.
-/// Signed-out visitors get the guest/marketing home instead (shell.dart).
+/// Worker dashboard (signed-in home for workers): welcome, shortcuts,
+/// category slider and job feed. Signed-out visitors get the
+/// guest/marketing home instead (shell.dart), and a client-only
+/// account landing here (the shell's Home tab) gets the distinct
+/// client dashboard, never the worker feed. 'both' accounts see this
+/// dashboard plus a card into the client one.
 class WorkerDashboard extends ConsumerStatefulWidget {
   const WorkerDashboard({super.key});
   @override
@@ -123,6 +130,9 @@ class _WorkerDashboardState extends ConsumerState<WorkerDashboard> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
+    if (isClientOnlyRole(session.valueOrNull?.role)) {
+      return const ClientDashboard();
+    }
     final savedCount = ref.watch(savedJobsProvider).valueOrNull?.length ?? 0;
     final unread = ref.watch(unreadNotificationsProvider).valueOrNull ?? 0;
     final profile = ref.watch(myProfileProvider);
@@ -131,7 +141,7 @@ class _WorkerDashboardState extends ConsumerState<WorkerDashboard> {
     final active = applications.valueOrNull?.where((a) => a.status != 'withdrawn').length ?? 0;
     final name = profile.valueOrNull?.displayName ?? session.valueOrNull?.name;
     return Scaffold(
-      appBar: AppBar(title: const Text('Part-Timers'), actions: [
+      appBar: AppBar(title: const Text('Part-Timers · Worker'), actions: [
         IconButton(
           tooltip: 'Notifications',
           icon: Badge(
@@ -169,12 +179,17 @@ class _WorkerDashboardState extends ConsumerState<WorkerDashboard> {
             Expanded(child: _SummaryCard(label: 'Saved', value: '$savedCount', icon: Icons.bookmark_outline, onTap: () => context.push('/saved'))),
           ]),
           const SizedBox(height: 8),
+          const ConnectsEntryCard(),
           Card(child: ListTile(
             leading: const Icon(Icons.work_outline),
-            title: const Text('Hire help instead?'),
-            subtitle: const Text('Post a part-time job near you.'),
+            title: Text(canHireRole(session.valueOrNull?.role)
+                ? 'Client dashboard'
+                : 'Hire help instead?'),
+            subtitle: Text(canHireRole(session.valueOrNull?.role)
+                ? 'Your posts, applicants and connects as a client.'
+                : 'Post a part-time job near you.'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/employer'),
+            onTap: () => context.push('/client'),
           )),
           Card(child: ListTile(
             leading: const Icon(Icons.person_outline),
