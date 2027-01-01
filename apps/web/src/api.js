@@ -283,3 +283,49 @@ export const fetchEarnings = async (cursor) => {
   if (cursor) params.set('cursor', cursor);
   return (await authed(`/api/v1/me/earnings?${params}`)).data;
 };
+
+/**
+ * Passkeys + authenticator two-step (backend #34). Login calls return
+ * either a session (saved here) or { mfa_required, mfa_token } when
+ * TOTP is enabled; the caller then collects a code for verifyTotp.
+ * OTP never bypasses TOTP.
+ */
+const post = (path, body) => raw(path, {
+  method: 'POST', body: JSON.stringify(body ?? {}),
+});
+const postAuthed = (path, body) => authed(path, {
+  method: 'POST', body: JSON.stringify(body ?? {}),
+});
+const saveUnlessMfa = (data) => (data.mfa_required ? data : saveSession(data));
+
+export const passkeySupported = () =>
+  typeof window !== 'undefined' && Boolean(window.PublicKeyCredential)
+  && Boolean(navigator.credentials?.create) && Boolean(navigator.credentials?.get);
+
+export const fetchPasskeys = async () =>
+  (await authed('/api/v1/auth/passkeys')).passkeys ?? [];
+export const deletePasskey = (id) =>
+  authed(`/api/v1/auth/passkeys/${id}`, { method: 'DELETE' });
+export const passkeyRegisterOptions = () =>
+  postAuthed('/api/v1/auth/passkeys/register/options');
+export const passkeyRegisterVerify = async (challengeId, response, name) =>
+  (await postAuthed('/api/v1/auth/passkeys/register/verify', {
+    challenge_id: challengeId, response, ...(name ? { name } : {}),
+  })).passkey;
+export const passkeyLoginOptions = () =>
+  post('/api/v1/auth/passkeys/login/options');
+export const passkeyLoginVerify = async (challengeId, response) =>
+  saveUnlessMfa(await post('/api/v1/auth/passkeys/login/verify', {
+    challenge_id: challengeId, response,
+  }));
+
+export const fetchTotpStatus = () => authed('/api/v1/auth/totp/status');
+export const totpSetup = () => postAuthed('/api/v1/auth/totp/setup');
+export const totpConfirm = (code) =>
+  postAuthed('/api/v1/auth/totp/confirm', { code });
+export const totpDisable = (code) =>
+  authed('/api/v1/auth/totp', { method: 'DELETE', body: JSON.stringify({ code }) });
+export const verifyTotp = async (mfaToken, code) =>
+  saveSession(await post('/api/v1/auth/totp/verify', {
+    mfa_token: mfaToken, code,
+  }));
