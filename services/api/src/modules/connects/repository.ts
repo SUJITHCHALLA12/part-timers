@@ -5,6 +5,7 @@ import { ApiError } from "../../errors";
 import { normalizeCategory } from "../jobs/categories";
 import { assertNoContactDetails } from "../jobs/contact-filter";
 import { escapeLike } from "../jobs/jobs.repository";
+import type { CoinPlan } from "./plans";
 
 /**
  * Connects + referral coins (migration 0020).
@@ -37,7 +38,7 @@ export const MAX_EXCHANGE_CONNECTS = 100;
 export type ConnectRequestStatus = "pending" | "accepted" | "declined";
 export type LedgerKind =
   | "starter_grant" | "referral_referrer" | "referral_referee"
-  | "coin_exchange" | "connect_sent" | "connect_refund";
+  | "coin_exchange" | "connect_sent" | "connect_refund" | "coin_purchase";
 
 export interface Balances {
   coins: number;
@@ -136,6 +137,27 @@ export interface DiscoverClient {
   can_connect: boolean;
 }
 
+export interface CoinPurchase {
+  id: string;
+  plan_id: string;
+  coins: number;
+  amount_paise: number;
+  currency: string;
+  status: "pending" | "paid" | "failed";
+  provider: string;
+  provider_payment_id: string | null;
+  created_at: string;
+  paid_at: string | null;
+}
+
+export interface ConfirmPurchaseResult {
+  purchase: CoinPurchase;
+  coins: number;
+  connects: number;
+  /** True when this payment was already credited (webhook replay). */
+  already_credited: boolean;
+}
+
 export interface ListClientsQuery {
   q?: string;
   category?: string;
@@ -162,6 +184,15 @@ export interface ConnectsRepository {
     workerId: string,
     query: ListClientsQuery
   ): Promise<DiscoverClient[]>;
+  /** Create a pending order. Never credits coins. */
+  createCoinPurchase(
+    userId: string, plan: CoinPlan, provider: string,
+    idempotencyKey: string
+  ): Promise<CoinPurchase>;
+  /** Credit coins for a provider-confirmed payment, exactly once. */
+  confirmCoinPurchase(
+    orderId: string, paymentId: string, amountPaise: number
+  ): Promise<ConfirmPurchaseResult>;
 }
 
 // Unambiguous alphabet (no 0/O, 1/I/L) so codes survive being read
@@ -226,6 +257,21 @@ function toLedgerEntry(row: Row): LedgerEntry {
     related_user_id: strOrNull(row.related_user_id),
     connect_request_id: strOrNull(row.connect_request_id),
     created_at: iso(row.created_at)
+  };
+}
+
+function toCoinPurchase(row: Row): CoinPurchase {
+  return {
+    id: String(row.id),
+    plan_id: String(row.plan_id),
+    coins: Number(row.coins),
+    amount_paise: Number(row.amount_paise),
+    currency: String(row.currency ?? "INR"),
+    status: String(row.status) as CoinPurchase["status"],
+    provider: String(row.provider),
+    provider_payment_id: strOrNull(row.provider_payment_id),
+    created_at: iso(row.created_at),
+    paid_at: isoOrNull(row.paid_at)
   };
 }
 
@@ -792,6 +838,92 @@ export class PgConnectsRepository implements ConnectsRepository {
     });
   }
 
+  async createCoinPurchase(
+    userId: string, plan: CoinPlan, provider: string,
+    idempotencyKey: string
+  ): Promise<CoinPurchase> {
+    return this.withTx(async (client) => {
+      await this.ensureSelf(client, userId);
+      const inserted = await client.query(
+        `INSERT INTO coin_purchases (
+           user_id, plan_id, coins, amount_paise, currency,
+           provider, idempotency_key
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (user_id, idempotency_key) DO NOTHING
+         RETURNING *`,
+        [userId, plan.id, plan.total_coins, plan.price_paise,
+         plan.currency, provider, idempotencyKey]
+      );
+      const row = (inserted.rows[0] ?? (await client.query(
+        `SELECT * FROM coin_purchases
+         WHERE user_id = $1 AND idempotency_key = $2`,
+        [userId, idempotencyKey]
+      )).rows[0]) as Row;
+      if (String(row.plan_id) !== plan.id) {
+        throw new ApiError(
+          409, "IDEMPOTENCY_KEY_REUSED",
+          "That purchase key was already used for a different plan");
+      }
+      return toCoinPurchase(row);
+    });
+  }
+
+  async confirmCoinPurchase(
+    orderId: string, paymentId: string, amountPaise: number
+  ): Promise<ConfirmPurchaseResult> {
+    return this.withTx(async (client) => {
+      const locked = await client.query(
+        `SELECT * FROM coin_purchases WHERE id = $1 FOR UPDATE`, [orderId]);
+      const row = locked.rows[0] as Row | undefined;
+      if (!row) {
+        throw new ApiError(404, "PURCHASE_NOT_FOUND", "Purchase not found");
+      }
+      if (Number(row.amount_paise) !== amountPaise) {
+        throw new ApiError(
+          400, "PURCHASE_AMOUNT_MISMATCH",
+          "Paid amount does not match the order amount");
+      }
+      const userId = String(row.user_id);
+      const users = await this.lockUsers(client, [userId]);
+      const userRow = users.get(userId);
+      if (!userRow) throw accountGone();
+      const account = await this.ensureAccount(client, userRow);
+      if (String(row.status) === "paid") {
+        if (String(row.provider_payment_id) !== paymentId) {
+          throw new ApiError(
+            409, "PURCHASE_ALREADY_PAID",
+            "This order was already paid with a different payment");
+        }
+        // Webhook replay: already credited, do not credit twice.
+        return {
+          purchase: toCoinPurchase(row), coins: account.coins,
+          connects: account.connects, already_credited: true
+        };
+      }
+      if (String(row.status) !== "pending") {
+        throw new ApiError(
+          409, "PURCHASE_NOT_PENDING", "This order cannot be paid");
+      }
+      await this.applyMovement(client, account, {
+        kind: "coin_purchase",
+        coinsDelta: Number(row.coins),
+        connectsDelta: 0
+      });
+      const updated = await client.query(
+        `UPDATE coin_purchases
+         SET status = 'paid', provider_payment_id = $2,
+             paid_at = now(), updated_at = now()
+         WHERE id = $1 RETURNING *`,
+        [orderId, paymentId]
+      );
+      return {
+        purchase: toCoinPurchase(updated.rows[0] as Row),
+        coins: account.coins, connects: account.connects,
+        already_credited: false
+      };
+    });
+  }
+
   async listClients(
     workerId: string,
     query: ListClientsQuery
@@ -935,6 +1067,9 @@ export class MemoryConnectsRepository implements ConnectsRepository {
     string, { referrerId: string; createdAt: string }
   >();
   private requests: ConnectRequest[] = [];
+  private purchases: Array<CoinPurchase & {
+    userId: string; idempotencyKey: string;
+  }> = [];
   private ledger: Array<LedgerEntry & { userId: string }> = [];
 
   addUser(input: {
@@ -1225,6 +1360,73 @@ export class MemoryConnectsRepository implements ConnectsRepository {
       refunded = CONNECT_COST;
     }
     return { request, refunded_connects: refunded };
+  }
+
+  async createCoinPurchase(
+    userId: string, plan: CoinPlan, provider: string,
+    idempotencyKey: string
+  ): Promise<CoinPurchase> {
+    this.ensure(userId);
+    const existing = this.purchases.find(
+      (x) => x.userId === userId && x.idempotencyKey === idempotencyKey);
+    if (existing) {
+      if (existing.plan_id !== plan.id) {
+        throw new ApiError(
+          409, "IDEMPOTENCY_KEY_REUSED",
+          "That purchase key was already used for a different plan");
+      }
+      return existing;
+    }
+    const purchase: CoinPurchase & {
+      userId: string; idempotencyKey: string;
+    } = {
+      id: randomUUID(), plan_id: plan.id, coins: plan.total_coins,
+      amount_paise: plan.price_paise, currency: plan.currency,
+      status: "pending", provider, provider_payment_id: null,
+      created_at: new Date().toISOString(), paid_at: null,
+      userId, idempotencyKey
+    };
+    this.purchases.push(purchase);
+    return purchase;
+  }
+
+  async confirmCoinPurchase(
+    orderId: string, paymentId: string, amountPaise: number
+  ): Promise<ConfirmPurchaseResult> {
+    const purchase = this.purchases.find((x) => x.id === orderId);
+    if (!purchase) {
+      throw new ApiError(404, "PURCHASE_NOT_FOUND", "Purchase not found");
+    }
+    if (purchase.amount_paise !== amountPaise) {
+      throw new ApiError(
+        400, "PURCHASE_AMOUNT_MISMATCH",
+        "Paid amount does not match the order amount");
+    }
+    const user = this.ensure(purchase.userId);
+    if (purchase.status === "paid") {
+      if (purchase.provider_payment_id !== paymentId) {
+        throw new ApiError(
+          409, "PURCHASE_ALREADY_PAID",
+          "This order was already paid with a different payment");
+      }
+      return {
+        purchase, coins: user.coins, connects: user.connects,
+        already_credited: true
+      };
+    }
+    if (purchase.status !== "pending") {
+      throw new ApiError(
+        409, "PURCHASE_NOT_PENDING", "This order cannot be paid");
+    }
+    purchase.status = "paid";
+    purchase.provider_payment_id = paymentId;
+    purchase.paid_at = new Date().toISOString();
+    user.coins += purchase.coins;
+    this.log(user, "coin_purchase", purchase.coins, 0);
+    return {
+      purchase, coins: user.coins, connects: user.connects,
+      already_credited: false
+    };
   }
 
   async listClients(
