@@ -25,6 +25,60 @@ Map<String, dynamic> referralRedeemBody(String code) =>
 
 Map<String, dynamic> coinsExchangeBody(int coins) => {'coins': coins};
 
+Map<String, dynamic> coinPurchaseBody(String planId, String idempotencyKey) =>
+    {'plan_id': planId, 'idempotency_key': idempotencyKey};
+
+/// One server-priced coin plan from GET /me/coins/plans.
+class CoinPlan {
+  const CoinPlan({
+    required this.id,
+    required this.name,
+    required this.totalCoins,
+    required this.bonusCoins,
+    required this.pricePaise,
+    required this.connectsValue,
+    required this.popular,
+  });
+
+  factory CoinPlan.fromJson(Map<dynamic, dynamic> json) => CoinPlan(
+        id: _str(json['id']) ?? '',
+        name: _str(json['name']) ?? 'Coins',
+        totalCoins: _int(json['total_coins']) ?? 0,
+        bonusCoins: _int(json['bonus_coins']) ?? 0,
+        pricePaise: _int(json['price_paise']) ?? 0,
+        connectsValue: _int(json['connects_value']) ?? 0,
+        popular: json['popular'] == true,
+      );
+
+  final String id, name;
+  final int totalCoins, bonusCoins, pricePaise, connectsValue;
+  final bool popular;
+
+  String get priceLabel {
+    final rupees = pricePaise / 100;
+    return rupees == rupees.roundToDouble()
+        ? '₹${rupees.toInt()}'
+        : '₹${rupees.toStringAsFixed(2)}';
+  }
+}
+
+class CoinPlans {
+  const CoinPlans({this.plans = const [], this.purchaseEnabled = false});
+  final List<CoinPlan> plans;
+  final bool purchaseEnabled;
+}
+
+CoinPlans parseCoinPlans(Object? body) {
+  final map = _map(_unwrap(body)) ?? const {};
+  return CoinPlans(
+    plans: [
+      for (final row in _rows(map['plans']))
+        if (row is Map) CoinPlan.fromJson(row),
+    ],
+    purchaseEnabled: map['purchase_enabled'] == true,
+  );
+}
+
 Map<String, dynamic> createConnectBody(String clientId, {String? message}) =>
     {
       'client_id': clientId,
@@ -328,6 +382,15 @@ final myConnectsProvider =
   return parseConnectsSummary(response.data);
 });
 
+final coinPlansProvider = FutureProvider.autoDispose<CoinPlans>((ref) async {
+  final user = await ref.watch(sessionProvider.future);
+  if (user == null) return const CoinPlans();
+  final response = await ref
+      .read(sessionProvider.notifier)
+      .getAuthed<Map<String, dynamic>>('/api/v1/me/coins/plans');
+  return parseCoinPlans(response.data);
+});
+
 final clientsProvider =
     FutureProvider.autoDispose<List<ClientListing>>((ref) async {
   final user = await ref.watch(sessionProvider.future);
@@ -356,6 +419,20 @@ Future<void> exchangeCoins(WidgetRef ref, int coins) async {
   await ref.read(sessionProvider.notifier).postAuthed(
         '/api/v1/me/coins/exchange',
         data: coinsExchangeBody(coins),
+      );
+  _refresh(ref);
+}
+
+/// Starts a coin purchase: creates a pending order only. Coins are
+/// credited by the server after the provider confirms payment; when
+/// purchases are not set up the API refuses (503) and nothing is
+/// credited or charged.
+Future<void> purchaseCoins(WidgetRef ref, String planId) async {
+  final key =
+      'mobile-${DateTime.now().microsecondsSinceEpoch}-$planId';
+  await ref.read(sessionProvider.notifier).postAuthed(
+        '/api/v1/me/coins/purchase',
+        data: coinPurchaseBody(planId, key),
       );
   _refresh(ref);
 }
