@@ -10,33 +10,45 @@ const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', {
 }) : 'never');
 
 function useSecurityData() {
-  const [state, setState] = useState({ status: 'loading', passkeys: [], totp: null, error: '' });
+  const [state, setState] = useState({
+    status: 'loading', passkeys: [], totp: null,
+    passkeysUnavailable: false, totpUnavailable: false, error: '',
+  });
   const load = useCallback(async () => {
     if (!navigator.onLine) {
-      setState((s) => ({ ...s, status: 'offline' }));
+      setState((s) => (s.status === 'ready'
+        ? { ...s, error: 'You are offline. Changes need a connection.' }
+        : { ...s, status: 'offline' }));
       return;
     }
-    setState((s) => ({ ...s, status: 'loading', error: '' }));
+    // Refresh silently once ready: flipping back to 'loading' would
+    // unmount the sections and lose one-time state such as the
+    // recovery codes shown right after TOTP confirm.
+    setState((s) => (s.status === 'ready'
+      ? s : { ...s, status: 'loading', error: '' }));
     // Passkeys and TOTP fail closed independently (503) until the owner
     // sets the server env, so load them separately and say which is off.
+    // A 503 means "not switched on yet"; anything else is a load error.
     const [passkeys, totp] = await Promise.allSettled([
       fetchPasskeys(), fetchTotpStatus(),
     ]);
+    const unavailable = (r) => r.status === 'rejected' && r.reason.status === 503;
+    const loadError = (r) => (r.status === 'rejected' && !unavailable(r)
+      ? r.reason.message : '');
     setState({
       status: 'ready',
       passkeys: passkeys.status === 'fulfilled' ? passkeys.value : null,
       totp: totp.status === 'fulfilled' ? totp.value : null,
-      error: [
-        passkeys.status === 'rejected' ? passkeys.reason.message : '',
-        totp.status === 'rejected' ? totp.reason.message : '',
-      ].filter(Boolean).join(' '),
+      passkeysUnavailable: unavailable(passkeys),
+      totpUnavailable: unavailable(totp),
+      error: [loadError(passkeys), loadError(totp)].filter(Boolean).join(' '),
     });
   }, []);
   useEffect(() => { load(); }, [load]);
   return { ...state, reload: load };
 }
 
-function Passkeys({ passkeys, reload }) {
+function Passkeys({ passkeys, unavailable, reload }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
@@ -73,9 +85,12 @@ function Passkeys({ passkeys, reload }) {
         OTP. WhatsApp OTP stays available for recovery.</p>
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
-      {passkeys === null ? (
+      {passkeys === null ? (unavailable ? (
         <p>Passkey sign-in is not switched on yet. WhatsApp OTP still works.</p>
-      ) : passkeys.length === 0 ? (
+      ) : (
+        <p>Could not load your passkeys. Check your connection.{' '}
+          <button type="button" onClick={reload}>Retry</button></p>
+      )) : passkeys.length === 0 ? (
         <p>No passkeys yet. Add one on this device to sign in faster.</p>
       ) : (
         <ul className="security-list">
@@ -116,7 +131,7 @@ function Passkeys({ passkeys, reload }) {
   );
 }
 
-function Totp({ totp, reload }) {
+function Totp({ totp, unavailable, reload }) {
   const [setup, setSetup] = useState(null);
   const [code, setCode] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState(null);
@@ -184,9 +199,12 @@ function Totp({ totp, reload }) {
           </button>
         </div>
       )}
-      {totp === null ? (
+      {totp === null ? (unavailable ? (
         <p>Authenticator two-step is not switched on yet.</p>
-      ) : totp.enabled ? (
+      ) : (
+        <p>Could not load two-step settings. Check your connection.{' '}
+          <button type="button" onClick={reload}>Retry</button></p>
+      )) : totp.enabled ? (
         <>
           <p role="status">Two-step is <strong>on</strong>.
             {' '}{totp.recovery_codes_remaining} recovery code
@@ -257,8 +275,10 @@ export default function Security() {
     )}
     {data.status === 'ready' && (<>
       {data.error && <div className="card" role="alert">{data.error}</div>}
-      <Passkeys passkeys={data.passkeys} reload={data.reload} />
-      <Totp totp={data.totp} reload={data.reload} />
+      <Passkeys passkeys={data.passkeys}
+        unavailable={data.passkeysUnavailable} reload={data.reload} />
+      <Totp totp={data.totp}
+        unavailable={data.totpUnavailable} reload={data.reload} />
       <div className="card">
         <h3>Lost your device?</h3>
         <p>Sign in with WhatsApp OTP on a new device, remove the old

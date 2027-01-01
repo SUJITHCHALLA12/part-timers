@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/features/account/security.dart';
 
@@ -44,5 +45,31 @@ void main() {
     expect(request.relyingPartyId, 'part-timers.vercel.app');
     expect(request.allowCredentials, isEmpty);
     expect(request.userVerification, 'required');
+  });
+
+  test('network errors are not misreported as passkey failures', () {
+    final e = DioException(requestOptions: RequestOptions(path: '/x'));
+    expect(passkeyErrorText(e), contains('No connection'));
+  });
+
+  test('server errors keep the server message', () {
+    final options = RequestOptions(path: '/x');
+    final e = DioException(
+      requestOptions: options,
+      response: Response(
+        requestOptions: options,
+        statusCode: 503,
+        data: {
+          'error': {'message': 'Passkey sign-in is temporarily unavailable'}
+        },
+      ),
+    );
+    expect(passkeyErrorText(e),
+        'Passkey sign-in is temporarily unavailable');
+  });
+
+  test('cancelled ceremony points back to OTP', () {
+    expect(passkeyErrorText(Exception('user cancelled')),
+        contains('cancelled'));
   });
 }
