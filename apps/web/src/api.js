@@ -2,6 +2,8 @@
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 const ACCESS = 'pt_access_token';
 const REFRESH = 'pt_refresh_token';
+/** Registered push token for this browser (see push.js). */
+export const PUSH_TOKEN_KEY = 'pt_push_token';
 
 export const getAccessToken = () => localStorage.getItem(ACCESS);
 export const isSignedIn = () => Boolean(localStorage.getItem(REFRESH));
@@ -14,6 +16,7 @@ function saveSession(data) {
 export function clearSession() {
   localStorage.removeItem(ACCESS);
   localStorage.removeItem(REFRESH);
+  localStorage.removeItem(PUSH_TOKEN_KEY);
 }
 
 async function raw(path, options = {}, token) {
@@ -79,6 +82,10 @@ export const verifyOtp = async (phone, code) => saveSession(await raw('/api/v1/a
 }));
 export async function signOut() {
   const refresh = localStorage.getItem(REFRESH);
+  // Unregister this browser's push token while still authenticated,
+  // so the next account on this browser never gets its pushes.
+  const pushToken = localStorage.getItem(PUSH_TOKEN_KEY);
+  if (pushToken) await unregisterDeviceToken(pushToken).catch(() => {});
   clearSession();
   if (refresh) {
     await raw('/api/v1/auth/logout', {
@@ -193,6 +200,16 @@ export const deletePayoutMethod = async (id) =>
 export const saveBillingProfile = (body) => put('/api/v1/me/billing-profile', body);
 export const deleteBillingProfile = async () =>
   (await authed('/api/v1/me/billing-profile', { method: 'DELETE' })).data;
+
+/** Push device token for this browser/device (see push.js). */
+export const registerDeviceToken = async (token, platform) =>
+  (await authed('/api/v1/me/device-tokens', {
+    method: 'POST', body: JSON.stringify({ token, platform }),
+  })).data;
+export const unregisterDeviceToken = async (token) =>
+  (await authed('/api/v1/me/device-tokens/unregister', {
+    method: 'POST', body: JSON.stringify({ token }),
+  })).data;
 
 export const fetchNotifications = async (limit = 50) =>
   (await authed(`/api/v1/notifications?limit=${limit}`)).data ?? [];

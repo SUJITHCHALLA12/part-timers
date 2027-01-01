@@ -499,7 +499,11 @@ function EmployerDashboard({ user, setUser, onMessage }) {
 }
 
 export default function Dashboard({ user, setUser, initialTab }) {
-  const [tab, setTab] = useState(initialTab === 'post' ? 'employer' : 'worker');
+  const [tab, setTab] = useState(
+    initialTab === 'post' ? 'employer'
+      : ['worker', 'saved', 'employer', 'notifications', 'profile',
+          'messages', 'earnings', 'payments'].includes(initialTab)
+        ? initialTab : 'worker');
   const [openConversation, setOpenConversation] = useState(null);
   const showConversation = (conversation) => {
     setOpenConversation(conversation); setTab('messages');
@@ -559,8 +563,8 @@ export default function Dashboard({ user, setUser, initialTab }) {
                 </>)}
       <div className="card">
         <p>Payments are coming soon — you can save payment details now.
-          Earnings shown are expected amounts, not payouts. Notifications
-          here are in-app only; no push notifications yet.</p>
+          Earnings shown are expected amounts, not payouts. Push
+          notifications are opt-in from the Notifications tab.</p>
       </div>
     </section>
   );

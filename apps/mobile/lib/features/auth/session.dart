@@ -7,6 +7,10 @@ import '../jobs/data.dart';
 
 typedef User = ({String? id, String? name, String? role});
 
+/// Set by push_client.dart; called after sign-in so an opted-in
+/// phone re-registers its push token without a permission prompt.
+Future<void> Function(Session session)? pushSyncHook;
+
 const _store = FlutterSecureStorage();
 const _access = 'v2_access', _refresh = 'v2_refresh';
 
@@ -58,6 +62,21 @@ class Session extends AsyncNotifier<User?> {
   Future<void> _clear() async {
     await _store.delete(key: _access);
     await _store.delete(key: _refresh);
+    await _store.delete(key: 'push_token');
+  }
+
+  /// Unregister this phone's push token while still authenticated,
+  /// so the next account on this phone never gets its pushes.
+  Future<void> _unregisterPush() async {
+    final token = await _store.read(key: 'push_token');
+    if (token == null) return;
+    try {
+      await postAuthed('/api/v1/me/device-tokens/unregister',
+          data: {'token': token});
+    } catch (_) {
+      // Offline: the row is reassigned on next registration or
+      // dropped when the sender finds it invalid.
+    }
   }
 
   /// Returns the seconds to wait before resending.
@@ -77,6 +96,8 @@ class Session extends AsyncNotifier<User?> {
   Future<String?> _finishLogin(Map body) async {
     if (body['mfa_required'] == true) return body['mfa_token'] as String;
     state = AsyncData(await _save(body));
+    // Re-register push quietly if this phone already opted in.
+    await pushSyncHook?.call(this);
     return null;
   }
 
@@ -86,6 +107,7 @@ class Session extends AsyncNotifier<User?> {
     final res = await _dio.post('/api/v1/auth/totp/verify',
         data: {'mfa_token': mfaToken, 'code': code});
     state = AsyncData(await _save(res.data as Map));
+    await pushSyncHook?.call(this);
   }
 
   // Passkeys (backend #34). The device ceremony lives in
@@ -225,12 +247,14 @@ class Session extends AsyncNotifier<User?> {
   /// server requires the literal confirmation; local tokens are
   /// cleared only after it accepts, so a refusal keeps the session.
   Future<void> deleteAccount() async {
+    await _unregisterPush();
     await deleteAuthed('/api/v1/auth/me', data: {'confirm': 'DELETE'});
     await _clear();
     state = const AsyncData(null);
   }
 
   Future<void> signOut() async {
+    await _unregisterPush();
     final token = await _store.read(key: _refresh);
     await _clear();
     state = const AsyncData(null);
