@@ -35,10 +35,11 @@ RegisterRequestType registerRequestFromOptions(Map options) {
     ),
     authSelectionType: AuthenticatorSelectionType(
       authenticatorAttachment:
-          selection?['authenticatorAttachment'] as String?,
-      requireResidentKey: selection?['requireResidentKey'] as bool?,
-      residentKey: selection?['residentKey'] as String?,
-      userVerification: selection?['userVerification'] as String?,
+          selection?['authenticatorAttachment'] as String? ?? 'platform',
+      requireResidentKey: selection?['requireResidentKey'] as bool? ?? false,
+      residentKey: selection?['residentKey'] as String? ?? 'preferred',
+      userVerification:
+          selection?['userVerification'] as String? ?? 'required',
     ),
     excludeCredentials: credentials(options['excludeCredentials']),
     timeout: (options['timeout'] as num?)?.toInt(),
