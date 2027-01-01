@@ -47,11 +47,11 @@ https://part-timers.vercel.app/.well-known/assetlinks.json
 ```
 
 Current contents use package `com.parttimers.part_timers_mobile`
-(assumption: CI generates the Android project with
-`flutter create --org com.parttimers --project-name part_timers_mobile`;
-confirm if the package ever changes) and a placeholder fingerprint
-`REPLACE_WITH_RELEASE_KEYSTORE_SHA256`. Replace the placeholder with the
-release keystore SHA-256 fingerprint — get it from your own keystore:
+(CI generates the Android project with
+`flutter create --org com.parttimers --project-name part_timers_mobile`)
+and the pinned release certificate SHA-256 fingerprint. If the release
+key ever changes, replace it with the new keystore fingerprint — get it
+from your own keystore:
 
 ```bash
 keytool -list -v -keystore <your-release-keystore.jks> -alias <your-key-alias>
@@ -63,9 +63,23 @@ Play signing certificate fingerprint as a second entry. After deploying,
 verify the URL returns the JSON (HTTP 200, `application/json`), e.g. with
 Google's Digital Asset Links tester / `curl -i`.
 
+Android ceremonies also need the app origin in `WEBAUTHN_ORIGINS`,
+alongside the web origin: `android:apk-key-hash:<base64url SHA-256 of
+the release certificate>` (the same fingerprint as in
+`assetlinks.json`, base64url-encoded without padding). Without it the
+API rejects Android passkey responses even when asset links verify.
+
 ## 4. Test the passkey ceremony
 
-Web (after client UI ships and the API runs with the env above):
+Client UI ships on web (sign-in modal + dashboard "Sign-in security")
+and mobile (sign-in screen + Profile → Sign-in security): passkey
+enrol/list/remove, passkey sign-in, authenticator setup/confirm/
+disable, recovery codes, and the `mfa_token` step after OTP or
+passkey sign-in. Until the env above is set where the API runs, the
+endpoints fail closed (503) and the UI says passkeys/two-step are not
+switched on yet; WhatsApp OTP keeps working.
+
+Web (once the API runs with the env above):
 
 1. Sign in with WhatsApp OTP.
 2. Create a passkey — the browser asks for screen lock/biometric.

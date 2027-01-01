@@ -54,3 +54,9 @@ details.card summary{min-height:44px;display:flex;align-items:center;cursor:poin
 .category-tile--active .category-tile-img{border-color:var(--brand,#037e41);box-shadow:0 0 0 2px var(--brand,#037e41),0 0 16px 4px rgba(3,126,65,.55)}
 .category-tile--active .category-tile-name{font-weight:700;color:var(--brand-dark,#025c30)}
 @media (prefers-reduced-motion:reduce){.category-tile-img{transition:none}.category-tile:hover .category-tile-img{transform:none}}
+/* Sign-in security: passkey list, TOTP setup, recovery codes. */
+.security-list{list-style:none;padding:0;margin:12px 0}
+.security-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--brand-mint,#e6f4ec)}
+.recovery-codes{columns:2;list-style:none;padding:12px;margin:12px 0;background:var(--brand-mint,#e6f4ec);border-radius:12px}
+.recovery-codes li{padding:4px 0;font-size:1rem}
+.totp-secret{word-break:break-all;background:var(--brand-mint,#e6f4ec);padding:2px 6px;border-radius:6px}
