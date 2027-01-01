@@ -6,6 +6,7 @@ import {
   saveJob, unsaveJob,
 } from '../api.js';
 import { WORK_CATEGORIES } from './Profiles.jsx';
+import { disablePush, enablePush, pushState } from '../push.js';
 
 const whenLabel = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', {
   day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
@@ -64,6 +65,47 @@ export function SaveButton({ jobId, saved, onToggle, onSignIn }) {
   </>);
 }
 
+/** Consent-first push opt-in; the prompt only fires on this tap. */
+function PushOptIn() {
+  const [state, setState] = useState('loading');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const load = useCallback(() => {
+    pushState().then(setState).catch(() => setState('off'));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  async function toggle(on) {
+    setBusy(true); setMessage('');
+    try {
+      if (on) { await enablePush(); setMessage('Push notifications are on for this browser.'); }
+      else { await disablePush(); setMessage('Push notifications are off for this browser.'); }
+    } catch (e) { setMessage(e.message); }
+    load(); setBusy(false);
+  }
+  const text = {
+    loading: 'Checking push notification setup…',
+    unsupported: 'Push notifications are not supported in this browser. In-app notifications still work.',
+    unconfigured: 'Push notifications are not set up yet. In-app notifications still work.',
+    denied: 'Notifications are blocked for this site. Allow them in your browser site settings to turn push on.',
+    enabled: 'Push notifications are on for this browser. You can turn them off any time.',
+    off: 'Get application and offer updates in this browser, even when the tab is closed. Nothing is sent without your permission.',
+  }[state];
+  return (
+    <div className="card">
+      <h3>Push notifications</h3>
+      <p>{text}</p>
+      {message && <p role="status">{message}</p>}
+      {(state === 'off' || state === 'enabled') && (
+        <button type="button" className="cta" disabled={busy}
+          onClick={() => toggle(state === 'off')}>
+          {busy ? 'Saving…' : state === 'off'
+            ? 'Turn on push notifications' : 'Turn off push notifications'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Notifications({ onUnreadChange }) {
   const list = useLoad(() => fetchNotifications(50));
   const [busy, setBusy] = useState('');
@@ -84,6 +126,7 @@ export function Notifications({ onUnreadChange }) {
 
   return (<>
     <h2>Notifications</h2>
+    <PushOptIn />
     {error && <p role="alert">{error}</p>}
     {list.status === 'ready' && (list.data.length > 0 || unread > 0) && (
       <p>{unread > 0 ? `${unread} unread` : 'All caught up'}{' '}

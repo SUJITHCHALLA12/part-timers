@@ -9,6 +9,7 @@ import { Header, Hero, ProofBand, CategoryFilter, JobList, EmployerPitch, Earnin
 import { AreaPage, JobPage, StaticPage } from './components/pages.jsx';
 import { PublicEmployerProfile } from './components/Profiles.jsx';
 import { HOME_SEO, setSeo } from './seo.js';
+import { syncPushRegistration } from './push.js';
 
 const route = (() => {
   const parts = window.location.pathname.split('/').filter(Boolean);
@@ -36,7 +37,11 @@ export default function App() {
   const [otp, setOtp] = useState(false);
   const [user, setUser] = useState(null);
   const [view, setView] = useState('home');
-  const [intent, setIntent] = useState(null);
+  // Push deep links land on /?tab=notifications (or messages).
+  const tabParam = new URLSearchParams(window.location.search).get('tab');
+  const [intent, setIntent] = useState(
+    ['notifications', 'messages', 'worker', 'saved', 'employer',
+      'profile', 'earnings', 'payments'].includes(tabParam) ? tabParam : null);
   const [intentSeq, setIntentSeq] = useState(0);
   const loadSeq = useRef(0);
 
@@ -70,6 +75,7 @@ export default function App() {
     // (/#how, /#employers…) still opens the landing section asked for.
     if (isSignedIn()) fetchMe().then((u) => {
       setUser(u);
+      syncPushRegistration();
       if (route.name === 'home' && !window.location.hash) setView('dashboard');
     }).catch(() => setUser(null));
     if (route.name === 'home') setSeo(HOME_SEO);
@@ -188,6 +194,9 @@ export default function App() {
     </main>
     <Footer meta={meta} />
     <OtpModal open={otp} onClose={() => setOtp(false)}
-      onSignedIn={(u) => { setUser(u); setOtp(false); setView('dashboard'); }} />
+      onSignedIn={(u) => {
+        setUser(u); setOtp(false); setView('dashboard');
+        syncPushRegistration();
+      }} />
   </>);
 }
