@@ -16,8 +16,6 @@ dependencies:
   url_launcher: ^6.3.0  # tel:/WhatsApp links for hired contacts
   image_picker: ^1.1.2  # choose/take profile photo
   geolocator: ^11.0.0  # location toggle switches (consent-first, tap only)
-  firebase_core: ^5.1.0  # push client; fails closed until project config lands
-  firebase_messaging: ^17.0.0  # FCM token + notification taps
   passkeys: 2.18.0  # Android Credential Manager passkey ceremony (screen lock/biometric)
 dependency_overrides:
   image_picker_android: 0.8.12+25  # newer needs newer Flutter than CI
