@@ -404,7 +404,7 @@ export class PgAuthRepository implements AuthRepository {
            rating_avg = NULL, rating_count = 0,
            preferred_language = NULL, adult_confirmed_at = NULL,
            first_name = NULL, last_name = NULL, date_of_birth = NULL,
-           qualification = NULL, current_role = NULL, email = NULL,
+           qualification = NULL, "current_role" = NULL, email = NULL,
            email_verified_at = NULL, onboarding_completed_at = NULL,
            tour_completed_at = NULL,
            employer_verified_at = NULL,

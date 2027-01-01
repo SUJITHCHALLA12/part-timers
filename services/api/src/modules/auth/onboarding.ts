@@ -66,7 +66,7 @@ export interface OnboardingRepository {
 }
 
 const COLS = `first_name, last_name, date_of_birth, qualification,
-  current_role, email, email_verified_at, onboarding_completed_at,
+  "current_role", email, email_verified_at, onboarding_completed_at,
   tour_completed_at`;
 
 export class PgOnboardingRepository implements OnboardingRepository {
@@ -84,7 +84,7 @@ export class PgOnboardingRepository implements OnboardingRepository {
   }): Promise<OnboardingState> {
     const res = await this.pool.query(
       `UPDATE users SET first_name = $2, last_name = $3,
-         date_of_birth = $4, qualification = $5, current_role = $6,
+         date_of_birth = $4, qualification = $5, "current_role" = $6,
          display_name = $2 || ' ' || $3, updated_at = now()
        WHERE id = $1 AND deleted_at IS NULL RETURNING ${COLS}`,
       [userId, input.firstName, input.lastName, input.dateOfBirth,
