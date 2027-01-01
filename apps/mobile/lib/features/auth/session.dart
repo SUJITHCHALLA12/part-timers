@@ -85,14 +85,74 @@ class Session extends AsyncNotifier<User?> {
     return (res.data['resend_after_seconds'] as num).toInt();
   }
 
-  Future<void> verify(String phone, String code) async {
+  /// Returns an mfa_token when authenticator two-step is on (the caller
+  /// collects a code for [verifyTotp]); null once fully signed in.
+  /// OTP never bypasses TOTP.
+  Future<String?> verify(String phone, String code) async {
     final res = await _dio.post('/api/v1/auth/otp/verify', data: {'phone': phone, 'code': code});
-    state = AsyncData(await _save(res.data as Map));
+    return _finishLogin(res.data as Map);
+  }
+
+  Future<String?> _finishLogin(Map body) async {
+    if (body['mfa_required'] == true) return body['mfa_token'] as String;
+    state = AsyncData(await _save(body));
     // Re-register push quietly if this phone already opted in.
-    // Imported lazily via callback to avoid a session<->push cycle:
-    // push_client registers itself here on first use.
+    await pushSyncHook?.call(this);
+    return null;
+  }
+
+  /// Exchanges the 5-minute mfa_token + authenticator/recovery code
+  /// for a full session.
+  Future<void> verifyTotp(String mfaToken, String code) async {
+    final res = await _dio.post('/api/v1/auth/totp/verify',
+        data: {'mfa_token': mfaToken, 'code': code});
+    state = AsyncData(await _save(res.data as Map));
     await pushSyncHook?.call(this);
   }
+
+  // Passkeys (backend #34). The device ceremony lives in
+  // features/account/security.dart; these are the API calls around it.
+  Future<Map> passkeyLoginOptions() async =>
+      (await _dio.post('/api/v1/auth/passkeys/login/options', data: {})).data as Map;
+
+  Future<String?> passkeyLoginVerify(String challengeId, Map response) async {
+    final res = await _dio.post('/api/v1/auth/passkeys/login/verify',
+        data: {'challenge_id': challengeId, 'response': response});
+    return _finishLogin(res.data as Map);
+  }
+
+  Future<List> fetchPasskeys() async =>
+      ((await getAuthed('/api/v1/auth/passkeys')).data as Map)['passkeys'] as List? ?? [];
+
+  Future<Map> passkeyRegisterOptions() async =>
+      (await postAuthed('/api/v1/auth/passkeys/register/options', data: {})).data as Map;
+
+  Future<void> passkeyRegisterVerify(
+      String challengeId, Map response, String? name) async {
+    await postAuthed('/api/v1/auth/passkeys/register/verify', data: {
+      'challenge_id': challengeId,
+      'response': response,
+      if (name != null && name.isNotEmpty) 'name': name,
+    });
+  }
+
+  Future<void> deletePasskey(String id) =>
+      deleteAuthed('/api/v1/auth/passkeys/$id');
+
+  // Authenticator two-step (TOTP).
+  Future<Map> totpStatus() async =>
+      (await getAuthed('/api/v1/auth/totp/status')).data as Map;
+
+  Future<Map> totpSetup() async =>
+      (await postAuthed('/api/v1/auth/totp/setup', data: {})).data as Map;
+
+  Future<List> totpConfirm(String code) async =>
+      ((await postAuthed('/api/v1/auth/totp/confirm', data: {'code': code}))
+              .data as Map)['recovery_codes'] as List? ??
+          [];
+
+  Future<void> totpDisable(String code) =>
+      deleteAuthed('/api/v1/auth/totp', data: {'code': code});
 
   Future<Options> authenticatedOptions() async {
     final token = await _store.read(key: _access);
